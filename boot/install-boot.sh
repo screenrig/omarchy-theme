@@ -48,6 +48,10 @@ dropin=/etc/mkinitcpio.conf.d/zz-screenrig-splash.conf
 units=(screenrig-shutdown-icon.path screenrig-shutdown-icon.service)
 greetd_conf=/etc/greetd/config.toml
 stock_greeter=/usr/share/omarchy/default/splash/greeter
+# Ahead of Omarchy's /usr/bin/omarchy-launch-shell on PATH (splash/omarchy-launch-shell).
+wrapper=/usr/local/bin/omarchy-launch-shell
+wrapper_mark="# screenRIG theme for Omarchy: installed as /usr/local/bin/omarchy-launch-shell"
+stock_launcher=/usr/bin/omarchy-launch-shell
 
 # A snapshot of the system as it was, before anything here changes it.
 snapshot() {
@@ -58,16 +62,17 @@ snapshot() {
 
 splash_install() {
   local f
-  for f in Logo.qml ScreenrigMark.qml shutdown.png greeter shutdown-icon logo-fits initcpio-install mkinitcpio.conf "${units[@]}"; do
+  for f in Logo.qml CoverLogo.qml ScreenrigMark.qml shutdown.png greeter shutdown-icon logo-fits cover-launcher omarchy-launch-shell initcpio-install mkinitcpio.conf "${units[@]}"; do
     [[ -f $src/splash/$f ]] || { echo "Missing $src/splash/$f" >&2; exit 1; }
   done
 
   snapshot
 
   install -d -m 0755 "$share" "$lib"
-  install -m 0644 "$src/splash/Logo.qml" "$src/splash/ScreenrigMark.qml" "$src/splash/shutdown.png" "$share/"
-  install -m 0755 "$src/splash/greeter" "$src/splash/shutdown-icon" "$src/splash/logo-fits" "$lib/"
+  install -m 0644 "$src/splash/Logo.qml" "$src/splash/CoverLogo.qml" "$src/splash/ScreenrigMark.qml" "$src/splash/shutdown.png" "$share/"
+  install -m 0755 "$src/splash/greeter" "$src/splash/shutdown-icon" "$src/splash/logo-fits" "$src/splash/cover-launcher" "$lib/"
   if ! "$lib/logo-fits"; then
+    cover_uninstall
     rm -rf "$share" "$lib"
     echo "Omarchy's splash draws its logo in a way this version does not support; nothing was installed." >&2
     exit 1
@@ -85,6 +90,7 @@ splash_install() {
   if ! /usr/bin/mkinitcpio -k "$kver" -g "$staged" >"$log" 2>&1 ||
     ! lsinitcpio -l "$staged" 2>/dev/null | grep -q 'usr/lib/omarchy-splash/ui/ScreenrigMark.qml'; then
     rm -f "$staged" "$hook" "$dropin"
+    cover_uninstall
     rm -rf "$share" "$lib"
     echo "A test build of the boot image did not carry the screenRIG logo (see $log). Nothing was changed." >&2
     exit 1
@@ -110,6 +116,8 @@ splash_install() {
     echo "Login screen: $greetd_conf has no Omarchy greeter command to replace; left as it is."
   fi
 
+  cover_install
+
   local stamp
   stamp=$(mktemp)
   rebuild_initramfs
@@ -126,6 +134,49 @@ splash_install() {
   (( found )) || echo "No rebuilt boot image under /boot carries the screenRIG mark; check HOOKS for omarchy-splash." >&2
   echo "screenRIG boot splash, unlock prompt, login and shutdown screens installed."
   escape_hatch
+}
+
+# The desktop's startup cover: Omarchy's launcher, shadowed on PATH by
+# screenRIG's (splash/omarchy-launch-shell), which runs a copy of it whose
+# cover shows the mark (splash/cover-launcher). That copy is made once here
+# first, from the installed Omarchy; if it cannot be, the wrapper stays out
+# and the cover keeps Omarchy's logo. Nothing else depends on this step.
+cover_install() {
+  local trial problem
+  if [[ -e $wrapper ]] && ! grep -qF "$wrapper_mark" "$wrapper"; then
+    echo "Startup cover: $wrapper is not screenRIG's; left as it is, and the cover keeps Omarchy's logo."
+    return 0
+  fi
+  trial=$(mktemp -d)
+  if problem=$(OMARCHY_PATH=/usr/share/omarchy "$lib/cover-launcher" "$trial/screenrig-cover" "$stock_launcher" 2>&1); then
+    install -m 0755 "$src/splash/omarchy-launch-shell" "$wrapper"
+    echo "Startup cover: $wrapper runs Omarchy's launcher with the screenRIG mark on the startup cover."
+    hyprland_launcher
+  else
+    rm -f "$wrapper"
+    echo "Startup cover: ${problem:-cover-launcher failed}. It keeps Omarchy's logo."
+  fi
+  rm -rf "$trial"
+}
+
+# Hyprland starts the launcher by name, on its own PATH: which one that finds.
+hyprland_launcher() {
+  local pid path found
+  pid=$(pgrep -o -x -u "${SUDO_USER:-root}" Hyprland 2>/dev/null) || return 0
+  path=$(tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | sed -n 's/^PATH=//p') || true
+  [[ -n $path ]] || return 0
+  found=$(PATH=$path type -P omarchy-launch-shell) || true
+  if [[ $found -ef $wrapper ]]; then
+    echo "  Hyprland's PATH finds it ahead of Omarchy's."
+  else
+    echo "  Hyprland's PATH finds ${found:-no omarchy-launch-shell} first, so the cover keeps Omarchy's logo." >&2
+  fi
+}
+
+cover_uninstall() {
+  if [[ -e $wrapper ]] && grep -qF "$wrapper_mark" "$wrapper"; then
+    rm -f "$wrapper"
+  fi
 }
 
 # Should the unlock prompt ever not show, Omarchy's switch for a text console
@@ -165,6 +216,8 @@ splash_uninstall() {
     omarchy-theme-set-splash-icon "$accent" /var/lib/omarchy/login/shutdown.png || true
   fi
 
+  # The wrapper before what it runs.
+  cover_uninstall
   rm -f "$hook" "$dropin"
   rm -rf "$share" "$lib"
   rebuild_initramfs

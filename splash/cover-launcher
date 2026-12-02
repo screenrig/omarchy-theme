@@ -1,0 +1,107 @@
+#!/bin/bash
+# screenRIG theme for Omarchy: installed as
+# /usr/local/lib/screenrig-splash/cover-launcher by boot/install-boot.sh, and
+# run by /usr/local/bin/omarchy-launch-shell.
+#
+#   cover-launcher DIR LAUNCHER
+#
+# Omarchy's startup cover (shell/startup-cover.qml), which holds the boot
+# splash's look from Hyprland's first frame until the desktop has loaded, draws
+# its logo from $OMARCHY_PATH/default/splash/ui/Logo.qml. This makes, in DIR
+# (a directory named screenrig-cover, emptied first):
+#
+#   omarchy/              Omarchy's tree ($OMARCHY_PATH) as links, except
+#                         default/splash/ui: a copy of it whose Logo.qml is
+#                         screenRIG's CoverLogo.qml, the mark awake from the
+#                         first frame
+#   omarchy-launch-shell  Omarchy's launcher (LAUNCHER) with one line changed:
+#                         the startup cover, and nothing else it starts, runs
+#                         with OMARCHY_PATH set to DIR/omarchy
+#
+# and exits 0 only when both are as intended. The cover itself is Omarchy's,
+# run from its own place; only the logo it loads is screenRIG's.
+set -u
+
+share=/usr/local/share/screenrig-splash
+lib=/usr/local/lib/screenrig-splash
+
+fail() {
+  echo "screenRIG startup cover: $*" >&2
+  exit 1
+}
+
+out=${1:-}
+launcher=${2:-}
+omarchy=${OMARCHY_PATH:-/usr/share/omarchy}
+omarchy=${omarchy%/}
+ui=$omarchy/default/splash/ui
+cover=$omarchy/shell/startup-cover.qml
+
+# DIR goes into the launcher as it is, and is emptied first.
+[[ $out == /*/screenrig-cover && $out =~ ^[A-Za-z0-9/._-]+$ && $out != *..* ]] || fail "unsuitable directory: $out"
+[[ -f $launcher ]] || fail "Omarchy's launcher is missing: $launcher"
+for f in CoverLogo.qml ScreenrigMark.qml; do
+  [[ -f $share/$f ]] || fail "$share/$f is missing"
+done
+[[ -f $cover && -f $ui/Logo.qml ]] || fail "Omarchy's startup cover or logo is missing under $omarchy"
+
+# Omarchy's logo as screenRIG's stands in for it, the test the boot splash and
+# the login screen make, so the three show the same logo.
+"$lib/logo-fits" "$ui" || fail "Omarchy's splash uses its logo differently than screenRIG's supports"
+
+# The cover loads its logo from OMARCHY_PATH and sets nothing on it but its color.
+grep -Eq '^[[:space:]]*source: Util\.fileUrl\(Quickshell\.env\("OMARCHY_PATH"\) \+ "/default/splash/ui/Logo\.qml"\)[[:space:]]*$' "$cover" ||
+  fail "the startup cover no longer loads its logo from OMARCHY_PATH"
+[[ $(grep -Eo '(^|[^A-Za-z0-9_.])item\.[A-Za-z_][A-Za-z0-9_]*' "$cover" | sed 's/^[^i]*//' | sort -u) == item.color ]] ||
+  fail "the startup cover sets more on its logo than its color"
+
+# Emptied first, so nothing in it is older than this launch. A launcher still
+# running from an earlier copy keeps reading the file it has open.
+rm -rf -- "$out" && mkdir -p -- "$out" || fail "cannot make $out"
+mirror=$out/omarchy
+
+# A directory of links to everything in Omarchy's directory FROM but BUT.
+links() {
+  local from=$1 to=$2 but=$3 entry
+  local entries=()
+  mkdir -- "$to" || return 1
+  for entry in "$from"/* "$from"/.[!.]*; do
+    [[ -e $entry || -L $entry ]] || continue
+    [[ ${entry##*/} == "$but" ]] || entries+=("$entry")
+  done
+  (( ${#entries[@]} == 0 )) || ln -s -t "$to" -- "${entries[@]}"
+}
+
+# The splash UI as real files: Omarchy's Logo.qml as OmarchyLogo.qml, for
+# other themes, and CoverLogo.qml as Logo.qml, with the mark it loads.
+copy_ui=$mirror/default/splash/ui
+links "$omarchy" "$mirror" default &&
+  links "$omarchy/default" "$mirror/default" splash &&
+  links "$omarchy/default/splash" "$mirror/default/splash" ui &&
+  mkdir -- "$copy_ui" &&
+  cp -r -- "$ui"/. "$copy_ui"/ &&
+  mv -- "$copy_ui/Logo.qml" "$copy_ui/OmarchyLogo.qml" &&
+  cp -- "$share/ScreenrigMark.qml" "$copy_ui/ScreenrigMark.qml" &&
+  cp -- "$share/CoverLogo.qml" "$copy_ui/Logo.qml" ||
+  fail "cannot make the copy of Omarchy's tree in $mirror"
+
+# Omarchy's launcher, with the line that starts the startup cover, and only
+# that line, giving the cover the copy of the tree. The assignment goes with
+# the cover's other ones; the path to the cover's QML is still Omarchy's, as
+# words are expanded before assignments take effect.
+copy=$out/omarchy-launch-shell
+COVER_LINE='systemd-cat -t omarchy-startup-cover -- quickshell -n -p "$OMARCHY_PATH/shell/startup-cover.qml" &' \
+  COVER_PREFIX="OMARCHY_PATH='$mirror' " \
+  awk '
+    {
+      body = $0
+      sub(/^[ \t]+/, "", body)
+      indent = substr($0, 1, length($0) - length(body))
+    }
+    body == ENVIRON["COVER_LINE"] { print indent ENVIRON["COVER_PREFIX"] body; changed++; next }
+    { print }
+    END { exit changed == 1 ? 0 : 1 }
+  ' "$launcher" >"$copy" ||
+  fail "Omarchy's launcher no longer starts its startup cover the way this supports"
+bash -n -- "$copy" || fail "the copy of Omarchy's launcher does not parse"
+exit 0

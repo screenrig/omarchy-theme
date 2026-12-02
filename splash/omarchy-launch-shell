@@ -1,0 +1,76 @@
+#!/bin/bash
+# screenRIG theme for Omarchy: installed as /usr/local/bin/omarchy-launch-shell
+# by boot/install-boot.sh.
+#
+# Hyprland starts Omarchy's shell, the bar and the lock screen with it, by this
+# name (default/hypr/autostart.lua, omarchy-restart-shell), and /usr/local/bin
+# comes ahead of /usr/bin on PATH, so this runs in place of Omarchy's launcher,
+# /usr/bin/omarchy-launch-shell. It runs that launcher unchanged, except as a
+# session starts under the screenRIG theme: then it runs a copy of it whose
+# startup cover, the boot splash's look held until the desktop has loaded,
+# shows the screenRIG mark in place of Omarchy's logo
+# (/usr/local/lib/screenrig-splash/cover-launcher). When that copy cannot be
+# made as intended, Omarchy's launcher runs unchanged.
+
+stock=/usr/bin/omarchy-launch-shell
+self=${BASH_SOURCE[0]}
+mark="# screenRIG theme for Omarchy: installed as /usr/local/bin/omarchy-launch-shell"
+
+# Omarchy's launcher: in its own place, or else the next on PATH that is
+# neither this nor another copy of it.
+if [[ ! -x $stock || $stock -ef $self ]] || grep -qF "$mark" "$stock" 2>/dev/null; then
+  stock=""
+  while IFS= read -r candidate; do
+    [[ $candidate -ef $self ]] && continue
+    grep -qF "$mark" "$candidate" 2>/dev/null && continue
+    stock=$candidate
+    break
+  done < <(type -ap omarchy-launch-shell)
+fi
+if [[ -z $stock ]]; then
+  echo "omarchy-launch-shell: Omarchy's launcher is missing" >&2
+  logger -t screenrig-splash "omarchy-launch-shell: Omarchy's launcher is missing" 2>/dev/null
+  exit 127
+fi
+
+# The theme's splash accent as Omarchy's shell reads it (shell/Commons/Color.qml):
+# splash_accent, else accent, else color4. Under screenRIG it is screenRIG
+# amber, which is also how screenRIG's Logo.qml tells the themes apart.
+screenrig_theme() {
+  local line splash="" accent="" color4="" value
+  local re="^[[:space:]]*([A-Za-z0-9_-]+)[[:space:]]*=[[:space:]]*(\"#([0-9A-Fa-f]{6})\"|'#([0-9A-Fa-f]{6})'|#([0-9A-Fa-f]{6}))[[:space:]]*(#.*)?$"
+  [[ -r $1 ]] || return 1
+  while IFS= read -r line || [[ -n $line ]]; do
+    [[ $line =~ $re ]] || continue
+    value=${BASH_REMATCH[3]}${BASH_REMATCH[4]}${BASH_REMATCH[5]}
+    case ${BASH_REMATCH[1]} in
+      splash_accent) splash=${value,,} ;;
+      accent) accent=${value,,} ;;
+      color4) color4=${value,,} ;;
+    esac
+  done <"$1"
+  [[ ${splash:-${accent:-$color4}} == f8b334 ]]
+}
+
+# A session's first launch, when Omarchy's launcher starts its startup cover
+# with the logo on it (the launcher's own tests), under the screenRIG theme.
+# A shell restarted later has no cover, and goes straight to Omarchy's.
+covered_start() {
+  local state=${HOME:-/nonexistent}/.local/state/omarchy marker
+  [[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR && -w $XDG_RUNTIME_DIR ]] || return 1
+  marker=$state/background-intro.session-id
+  [[ ! -f $marker || $(<"$marker") != "${OMARCHY_SESSION_ID:-${HYPRLAND_INSTANCE_SIGNATURE:-}}" ]] || return 1
+  # The first login after first-boot setup shows setup's last picture instead.
+  [[ -f $state/setup-cover.png && -d /run/omarchy-provision-owner ]] && return 1
+  screenrig_theme "$state/current/theme/colors.toml"
+}
+
+if covered_start; then
+  dir=$XDG_RUNTIME_DIR/screenrig-cover
+  if problem=$(/usr/local/lib/screenrig-splash/cover-launcher "$dir" "$stock" 2>&1); then
+    exec "$BASH" "$dir/omarchy-launch-shell" "$@"
+  fi
+  logger -t screenrig-splash -- "${problem:-cover-launcher failed}; Omarchy's launcher runs unchanged" 2>/dev/null
+fi
+
+exec "$stock" "$@"
