@@ -74,7 +74,8 @@ touching `/boot`, and prints the way out: `plymouth.enable=0` on the kernel
 command line (E in the Limine menu) skips the splash and asks for the
 passphrase as plain text. The startup cover's mark is made awake, as it takes
 over from the boot splash or the login screen, where the mark is awake
-already; it stands where the boot splash's did, so the hand-off does not jump.
+already. In the test render below, at scale 1, it stood within a pixel of where
+the boot splash draws it.
 
 Tested in a QEMU VM with a LUKS2 disk and the screen as the console: the boot
 image built through mkinitcpio's drop-ins with the hook after
@@ -90,10 +91,11 @@ tree and the shell Omarchy's own path, and each case that must fall back did
 (a restarted shell, another theme, a missing file, a launcher or cover that
 starts or loads its logo differently, an unwritable runtime directory, no
 launcher at all). The cover's drawing code, taken from 4.6.0-rc2 as it is, was
-rendered in a headless compositor through that copy: the mark awake from the
-first frame, within a pixel of where the boot splash draws it, and Omarchy's
-wordmark under another accent. The real cover needs Hyprland, so its first
-full run is a real login.
+rendered in a headless compositor through that copy, kept outside the cover's
+own directory as it is on a real machine: the mark awake from the first frame,
+within a pixel of where the boot splash draws it, and Omarchy's wordmark under
+another accent. The real cover needs Hyprland, so its first full run is on a
+real machine.
 
 ## Switching away
 
