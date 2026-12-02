@@ -24,9 +24,11 @@ build() {
     return 0
   fi
 
-  add_file /usr/share/omarchy/default/splash/ui/Logo.qml "$ui/OmarchyLogo.qml" 644
-  add_file "$source/ScreenrigMark.qml" "$ui/ScreenrigMark.qml" 644
-  add_file "$source/Logo.qml" "$ui/Logo.qml" 644
+  # Logo.qml last, and only once what it loads is in place.
+  add_file /usr/share/omarchy/default/splash/ui/Logo.qml "$ui/OmarchyLogo.qml" 644 &&
+    add_file "$source/ScreenrigMark.qml" "$ui/ScreenrigMark.qml" 644 &&
+    add_file "$source/Logo.qml" "$ui/Logo.qml" 644 ||
+    warning "screenrig-splash: could not add the screenRIG logo; the boot splash keeps Omarchy's"
 }
 
 help() {

@@ -8,6 +8,10 @@ import QtQuick
 // place below; under any other theme it shows Omarchy's own wordmark
 // (OmarchyLogo.qml, Omarchy's Logo.qml under another name), so switching
 // themes needs no rebuild of the boot image.
+//
+// The mark is loaded rather than declared: should it ever fail to load, the
+// wordmark takes its place, and the screen with the unlock prompt on it still
+// comes up.
 Item {
   id: logo
 
@@ -17,23 +21,27 @@ Item {
   height: 190
 
   readonly property bool screenrig: Qt.colorEqual(color, "#f8b334")
+  readonly property bool markShown: mark.status === Loader.Ready
+
+  Loader {
+    id: mark
+    active: logo.screenrig
+    anchors.horizontalCenter: parent.horizontalCenter
+    anchors.bottom: parent.bottom
+    source: "ScreenrigMark.qml"
+    onLoaded: {
+      // The mark's width for a height of the wordmark's.
+      item.size = Qt.binding(function() { return Math.round(logo.height * 224 / 176) })
+      item.frameColor = Qt.binding(function() { return logo.color })
+      item.faceColor = "#2A3547"
+      item.eyeColor = "#FFFFFF"
+    }
+  }
 
   Loader {
     anchors.fill: parent
-    active: !logo.screenrig
+    active: !logo.markShown
     source: "OmarchyLogo.qml"
     onLoaded: item.color = Qt.binding(function() { return logo.color })
-  }
-
-  ScreenrigMark {
-    visible: logo.screenrig
-    alive: logo.screenrig
-    // The mark's width for a height of the wordmark's.
-    size: Math.round(logo.height * 224 / 176)
-    anchors.horizontalCenter: parent.horizontalCenter
-    anchors.bottom: parent.bottom
-    frameColor: logo.color
-    faceColor: "#2A3547"
-    eyeColor: "#FFFFFF"
   }
 }

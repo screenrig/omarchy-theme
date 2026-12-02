@@ -49,11 +49,10 @@ units=(screenrig-shutdown-icon.path screenrig-shutdown-icon.service)
 greetd_conf=/etc/greetd/config.toml
 stock_greeter=/usr/share/omarchy/default/splash/greeter
 
-# A snapshot to boot back into from the Limine menu, with the boot image as it
-# was, should the new one not come up.
+# A snapshot of the system as it was, before anything here changes it.
 snapshot() {
   if command -v snapper >/dev/null 2>&1 && snapper -c root list >/dev/null 2>&1; then
-    snapper -c root create --description "Before the screenRIG boot splash" && echo "Snapshot taken: boot it from the Limine menu if the next boot fails."
+    snapper -c root create --description "Before the screenRIG boot splash" && echo "Snapper snapshot taken: \"Before the screenRIG boot splash\"."
   fi
 }
 
@@ -68,9 +67,30 @@ splash_install() {
   install -d -m 0755 "$share" "$lib"
   install -m 0644 "$src/splash/Logo.qml" "$src/splash/ScreenrigMark.qml" "$src/splash/shutdown.png" "$share/"
   install -m 0755 "$src/splash/greeter" "$src/splash/shutdown-icon" "$src/splash/logo-fits" "$lib/"
-  "$lib/logo-fits" || echo "Omarchy's splash draws its logo in a way this version does not support; the boot splash and login screen keep Omarchy's logo." >&2
+  if ! "$lib/logo-fits"; then
+    rm -rf "$share" "$lib"
+    echo "Omarchy's splash draws its logo in a way this version does not support; nothing was installed." >&2
+    exit 1
+  fi
   install -m 0644 "$src/splash/initcpio-install" "$hook"
   install -m 0644 "$src/splash/mkinitcpio.conf" "$dropin"
+
+  # One image built first with the system's own configuration, as
+  # limine-mkinitcpio will build them, and looked into, before any boot image
+  # is touched. If the screenRIG logo isn't in it, the hook comes out again.
+  local kver staged log=/tmp/screenrig-splash-build.log
+  kver=$(uname -r)
+  [[ -d /usr/lib/modules/$kver ]] || kver=$(ls -1 /usr/lib/modules | sort -V | tail -n 1)
+  staged=$(mktemp --suffix=.img)
+  if ! /usr/bin/mkinitcpio -k "$kver" -g "$staged" >"$log" 2>&1 ||
+    ! lsinitcpio -l "$staged" 2>/dev/null | grep -q 'usr/lib/omarchy-splash/ui/ScreenrigMark.qml'; then
+    rm -f "$staged" "$hook" "$dropin"
+    rm -rf "$share" "$lib"
+    echo "A test build of the boot image did not carry the screenRIG logo (see $log). Nothing was changed." >&2
+    exit 1
+  fi
+  rm -f "$staged"
+  echo "Test build of the boot image: the screenRIG logo is in it."
   for f in "${units[@]}"; do
     install -m 0644 "$src/splash/$f" "/etc/systemd/system/$f"
   done
@@ -105,6 +125,26 @@ splash_install() {
   rm -f "$stamp"
   (( found )) || echo "No rebuilt boot image under /boot carries the screenRIG mark; check HOOKS for omarchy-splash." >&2
   echo "screenRIG boot splash, unlock prompt, login and shutdown screens installed."
+  escape_hatch
+}
+
+# Should the unlock prompt ever not show, Omarchy's switch for a text console
+# skips the splash: the passphrase is asked as plain text instead.
+escape_hatch() {
+  local conf editor=yes
+  for conf in /boot/limine.conf /boot/limine/limine.conf /boot/EFI/limine/limine.conf /boot/EFI/BOOT/limine.conf; do
+    [[ -f $conf ]] || continue
+    grep -Eqi '^[[:space:]]*editor_enabled:[[:space:]]*(no|false)' "$conf" && editor=no
+  done
+  echo
+  if [[ $editor == yes ]]; then
+    echo "If the unlock prompt ever does not show: in the Limine menu, select the entry, press E,"
+    echo "add plymouth.enable=0 to the kernel command line and press F10. That boots with a plain"
+    echo "text passphrase prompt. Then: sudo $0 --uninstall"
+  else
+    echo "Limine's entry editor is off (editor_enabled: no), so plymouth.enable=0 cannot be added"
+    echo "at boot. Keep a way to boot this machine otherwise (a USB stick) before rebooting."
+  fi
 }
 
 splash_uninstall() {

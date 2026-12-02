@@ -54,14 +54,21 @@ other themes get Omarchy's wordmark with no rebuild. Before replacing the logo,
 the boot hook and the login screen check that Omarchy still uses it the way
 `Logo.qml` supports (`splash/logo-fits`); after an Omarchy update that changes
 that, they keep Omarchy's logo rather than risk the screen with the unlock
-prompt on it. The installer takes a Snapper snapshot first, bootable from the
-Limine menu. The desktop's startup cover, shown for a second or two while the
-desktop loads, loads Omarchy's logo from Omarchy's own files and keeps it.
+prompt on it, and should the mark itself ever fail to load, `Logo.qml` shows
+Omarchy's wordmark in its place. The installer takes a Snapper snapshot first,
+builds one boot image with the system's own configuration and checks it before
+touching `/boot`, and prints the way out: `plymouth.enable=0` on the kernel
+command line (E in the Limine menu) skips the splash and asks for the
+passphrase as plain text. The desktop's startup cover, shown for a second or
+two while the desktop loads, loads Omarchy's logo from Omarchy's own files and
+keeps it.
 
-Tested in a QEMU VM with a LUKS2 disk: the boot image built with the hook, the
-mark animating above the unlock field, a wrong passphrase and the right one;
-and, with a deliberately broken `Logo.qml`, Omarchy's fallback to a console
-passphrase prompt.
+Tested in a QEMU VM with a LUKS2 disk and the screen as the console: the boot
+image built through mkinitcpio's drop-ins with the hook after
+`omarchy-splash`; the mark animating above the unlock field; a wrong passphrase
+and the right one, which unlocked the disk; a deliberately broken mark, which
+showed Omarchy's wordmark with a working prompt; and `plymouth.enable=0` with a
+broken `Logo.qml`, which asked for the passphrase as plain text and unlocked.
 
 ## Switching away
 
