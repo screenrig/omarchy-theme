@@ -15,7 +15,7 @@ amber, Agave everywhere, and the agent itself living on your desktop.
 | **Screensaver** | When Omarchy's screensaver starts, the agent draws its own over it: the agent asleep and breathing above the time, drifting to a new spot every minute, now and then opening its eyes to look around. Omarchy still decides when it starts and ends. |
 | **Sounds** | `sounds/screenrig`, a freedesktop sound theme in the family of the Player startup film and the operator panel: login and logout, lock and unlock, notification, warning, error, complete, capture, volume, device and power. The agent plays lock, unlock and notification sounds itself (respecting Do Not Disturb). See `sounds/README.md` for levels. |
 | **Lock screen** | The stock lock takes the theme through `shell.toml`. `lock/ScreenRIG.qml` is an animated design for the Lock Screen Explorer plugin, where the agent watches the field as you type and shakes its head at a wrong password. |
-| **Boot and login** | `plymouth/`: the agent wakes on the boot splash, looks down at the disk password field, and closes its eyes for restart and shutdown. `sddm/screenrig`: a login screen with the wordmark, a large Agave clock and the agent in the corner. Both are opt-in because they need root. |
+| **Boot and login** | On Omarchy 4.6 and later, `splash/` puts the living mark in place of Omarchy's wordmark on its own boot splash, drive unlock prompt and login screen, and the mark asleep on the shutdown screen; under any other theme they keep Omarchy's logo. On older Omarchy, `plymouth/` and `sddm/screenrig` are full Plymouth and SDDM themes. Both are opt-in because they need root. |
 | **Wallpapers** | Eight 4K plates: the agent as a desk object, a lobby wall of displays, a grid of screens, a kiosk at blue hour, a macro of the frame, an engineering drawing, the agent asleep, and the plain mark. |
 | **Type** | Agave Nerd Font, the brand face, set system-wide while the theme is on. |
 | **About** | The logomark as block art for `omarchy launch about`. |
@@ -30,6 +30,38 @@ git clone https://github.com/screenrig/omarchy-theme.git ~/.local/share/screenri
 `install.sh` links the repository as the `screenrig` theme, installs the two
 hooks below, and applies the theme. Add `--with-boot` to install the boot
 splash and login screen too (it asks for sudo and rebuilds the boot image).
+
+## Boot, unlock, login and shutdown on Omarchy 4.6
+
+Omarchy 4.6 draws the boot splash and unlock prompt itself, with Quickshell in
+the boot image (the `omarchy-splash` hook), and the login screen with the same
+code under greetd. `sudo boot/install-boot.sh` adds to them without changing
+Omarchy's files:
+
+- `/etc/initcpio/install/screenrig-splash`, put right after `omarchy-splash`
+  by `/etc/mkinitcpio.conf.d/zz-screenrig-splash.conf`, replaces only the
+  splash's `Logo.qml` in the boot image.
+- `/usr/local/lib/screenrig-splash/greeter`, which greetd's login screen
+  command points at, runs Omarchy's own login screen from a copy of its UI
+  with that `Logo.qml`. `omarchy-system-login` writes that command back to
+  Omarchy's; run the installer again afterwards.
+- `screenrig-shutdown-icon.path` keeps the sleeping mark as
+  `/var/lib/omarchy/login/shutdown.png`, which Omarchy rewrites at every
+  theme change and draws on the shutdown screen.
+
+`Logo.qml` shows the mark only when the splash's accent is screenRIG amber, so
+other themes get Omarchy's wordmark with no rebuild. Before replacing the logo,
+the boot hook and the login screen check that Omarchy still uses it the way
+`Logo.qml` supports (`splash/logo-fits`); after an Omarchy update that changes
+that, they keep Omarchy's logo rather than risk the screen with the unlock
+prompt on it. The installer takes a Snapper snapshot first, bootable from the
+Limine menu. The desktop's startup cover, shown for a second or two while the
+desktop loads, loads Omarchy's logo from Omarchy's own files and keeps it.
+
+Tested in a QEMU VM with a LUKS2 disk: the boot image built with the hook, the
+mark animating above the unlock field, a wrong passphrase and the right one;
+and, with a deliberately broken `Logo.qml`, Omarchy's fallback to a console
+passphrase prompt.
 
 ## Switching away
 
@@ -70,5 +102,5 @@ From a terminal: `omarchy-shell screenrig.agent celebrate`, `sleep`, `wake`,
 - The Lock Screen Explorer plugin's custom designs fall back to its Card
   design in the version this was built against, so the theme installs
   `ScreenRIG.qml` but does not select it.
-- The boot splash script has only been checked as mockups; Plymouth runs at
-  boot.
+- The Plymouth splash (older Omarchy) has only been checked as mockups;
+  Plymouth runs at boot.

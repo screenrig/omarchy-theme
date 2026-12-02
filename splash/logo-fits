@@ -1,0 +1,53 @@
+#!/bin/bash
+# screenRIG theme for Omarchy: installed as /usr/local/lib/screenrig-splash/logo-fits
+# by boot/install-boot.sh.
+#
+#   logo-fits [SPLASH_UI_DIR]   (default /usr/share/omarchy/default/splash/ui)
+#
+# Exits 0 when Omarchy's splash still uses its logo the way screenRIG's
+# Logo.qml supports: Splash.qml sets nothing on Logo but its id, anchors,
+# size, position, visibility and color, and Omarchy's Logo.qml (kept as
+# OmarchyLogo.qml) has the color property it is given. The boot image hook and
+# the login screen wrapper check this before replacing the logo, so a later
+# Omarchy that changes how it draws its logo keeps its own rather than failing
+# to load the screen with the unlock prompt on it.
+set -u
+
+ui=${1:-/usr/share/omarchy/default/splash/ui}
+splash=$ui/Splash.qml
+logo=$ui/Logo.qml
+
+[[ -f $splash && -f $logo ]] || exit 1
+grep -Eq '^[[:space:]]*property[[:space:]]+color[[:space:]]+color[[:space:]]*$' "$logo" || exit 1
+
+# The properties Splash.qml sets in each Logo { } block.
+names=$(awk '
+  !inside && /^[[:space:]]*Logo[[:space:]]*\{/ { inside = 1; depth = 0; blocks++ }
+  inside {
+    line = $0
+    sub(/\/\/.*/, "", line)
+    if (depth == 1 && match(line, /^[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*[[:space:]]*:/)) {
+      name = substr(line, RSTART, RLENGTH)
+      gsub(/[[:space:]:]/, "", name)
+      print name
+    }
+    opened = gsub(/\{/, "{", line)
+    closed = gsub(/\}/, "}", line)
+    depth += opened - closed
+    if (depth <= 0) inside = 0
+  }
+  END { if (blocks == 0) print "NO-LOGO-BLOCK" }
+' "$splash")
+
+[[ -n $names ]] || exit 1
+while IFS= read -r name; do
+  case $name in
+    id | width | height | color | x | y | z | visible | opacity | scale) ;;
+    anchors.centerIn | anchors.fill | anchors.horizontalCenter | anchors.verticalCenter) ;;
+    anchors.top | anchors.bottom | anchors.left | anchors.right) ;;
+    anchors.margins | anchors.topMargin | anchors.bottomMargin | anchors.leftMargin | anchors.rightMargin) ;;
+    anchors.horizontalCenterOffset | anchors.verticalCenterOffset) ;;
+    *) exit 1 ;;
+  esac
+done <<<"$names"
+exit 0

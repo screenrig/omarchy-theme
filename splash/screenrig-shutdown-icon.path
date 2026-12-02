@@ -1,0 +1,12 @@
+# screenRIG theme for Omarchy (boot/install-boot.sh): keep the screenRIG
+# shutdown icon in place under the screenRIG theme, as Omarchy rewrites it at
+# every theme change (see /usr/local/lib/screenrig-splash/shutdown-icon).
+[Unit]
+Description=screenRIG shutdown icon
+
+[Path]
+PathChanged=/var/lib/omarchy/login/colors
+PathChanged=/var/lib/omarchy/login/shutdown.png
+
+[Install]
+WantedBy=multi-user.target

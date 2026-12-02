@@ -1,0 +1,8 @@
+# screenRIG theme for Omarchy (boot/install-boot.sh); started by
+# screenrig-shutdown-icon.path.
+[Unit]
+Description=screenRIG shutdown icon
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/screenrig-splash/shutdown-icon

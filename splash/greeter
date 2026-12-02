@@ -1,0 +1,36 @@
+#!/bin/bash
+# screenRIG theme for Omarchy: installed as /usr/local/lib/screenrig-splash/greeter
+# by boot/install-boot.sh, which points greetd's login screen at it.
+#
+# Omarchy's own login screen (/usr/share/omarchy/default/splash/greeter), run
+# from a copy of its UI in which Logo.qml is screenRIG's: the screenRIG mark
+# under the screenRIG theme, Omarchy's wordmark under any other. The copy is
+# made from Omarchy's current files each time, so updates to the login screen
+# carry over. Whenever anything is not as expected, it runs Omarchy's login
+# screen unchanged instead.
+
+stock=/usr/share/omarchy/default/splash
+ours=/usr/local/share/screenrig-splash
+
+unchanged() {
+  exec "$stock/greeter" "$@"
+}
+
+[[ -n ${XDG_RUNTIME_DIR:-} && -d $XDG_RUNTIME_DIR && -f $ours/Logo.qml && -f $ours/ScreenrigMark.qml ]] || unchanged "$@"
+# An Omarchy that draws its logo differently than this Logo.qml supports.
+/usr/local/lib/screenrig-splash/logo-fits "$stock/ui" || unchanged "$@"
+
+copy=$XDG_RUNTIME_DIR/screenrig-greeter
+rm -rf "$copy" && mkdir -p "$copy/ui" || unchanged "$@"
+cp "$stock"/ui/*.qml "$copy/ui/" &&
+  mv "$copy/ui/Logo.qml" "$copy/ui/OmarchyLogo.qml" &&
+  cp "$ours/Logo.qml" "$ours/ScreenrigMark.qml" "$copy/ui/" || unchanged "$@"
+
+# Omarchy's Hyprland config for the login screen, running the copy's greeter,
+# and its launcher, running that config. Each must name the path it replaces.
+sed "s|$stock/ui/greeter.qml|$copy/ui/greeter.qml|g" "$stock/greeter.lua" >"$copy/greeter.lua" || unchanged "$@"
+grep -qF "$copy/ui/greeter.qml" "$copy/greeter.lua" || unchanged "$@"
+sed "s|--config $stock/greeter.lua|--config $copy/greeter.lua|g" "$stock/greeter" >"$copy/greeter" || unchanged "$@"
+grep -qF -- "--config $copy/greeter.lua" "$copy/greeter" || unchanged "$@"
+
+exec bash "$copy/greeter" "$@"

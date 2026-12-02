@@ -1,0 +1,21 @@
+#!/bin/bash
+# screenRIG theme for Omarchy: installed as
+# /usr/local/lib/screenrig-splash/shutdown-icon by boot/install-boot.sh and run
+# by screenrig-shutdown-icon.path whenever Omarchy rewrites the login screen's
+# colors or shutdown icon (omarchy-theme-set-splash, at every theme change).
+#
+# Under the screenRIG theme (screenRIG amber as the accent) the shutdown screen
+# shows the screenRIG mark asleep instead of Omarchy's icon: the desktop's
+# shutdown cover and Plymouth both draw /var/lib/omarchy/login/shutdown.png.
+# Under any other theme it leaves Omarchy's icon alone.
+set -u
+
+dir=/var/lib/omarchy/login
+icon=/usr/local/share/screenrig-splash/shutdown.png
+
+[[ -f $icon && -d $dir ]] || exit 0
+grep -qix 'accent=#f8b334' "$dir/colors" 2>/dev/null || exit 0
+cmp -s "$icon" "$dir/shutdown.png" && exit 0
+
+staged=$(mktemp "$dir/.shutdown.png.XXXXXX") || exit 1
+install -m 0644 "$icon" "$staged" && mv -f "$staged" "$dir/shutdown.png" || rm -f "$staged"

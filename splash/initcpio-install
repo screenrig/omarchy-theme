@@ -1,0 +1,38 @@
+#!/bin/bash
+# screenRIG theme for Omarchy: installed as /etc/initcpio/install/screenrig-splash
+# by boot/install-boot.sh, and put right after omarchy-splash in HOOKS by
+# /etc/mkinitcpio.conf.d/zz-screenrig-splash.conf.
+#
+# Omarchy's boot splash and unlock prompt (omarchy-splash) draw their logo
+# from /usr/lib/omarchy-splash/ui/Logo.qml. This replaces that one file with
+# screenRIG's Logo.qml, which shows the screenRIG mark under the screenRIG
+# theme and Omarchy's own wordmark (kept as OmarchyLogo.qml) under any other.
+# Everything else in the splash, the unlock prompt included, stays Omarchy's.
+
+build() {
+  local source=/usr/local/share/screenrig-splash ui=/usr/lib/omarchy-splash/ui
+
+  if [[ ! -f $BUILDROOT$ui/Logo.qml ]]; then
+    warning "screenrig-splash: omarchy-splash must come before it in HOOKS; the boot splash keeps Omarchy's logo"
+    return 0
+  fi
+
+  # An Omarchy that draws its logo differently than this Logo.qml supports
+  # keeps its own, rather than a splash that cannot load its unlock prompt.
+  if ! /usr/local/lib/screenrig-splash/logo-fits /usr/share/omarchy/default/splash/ui; then
+    warning "screenrig-splash: Omarchy's splash no longer uses its logo the way screenRIG's supports; it keeps Omarchy's logo"
+    return 0
+  fi
+
+  add_file /usr/share/omarchy/default/splash/ui/Logo.qml "$ui/OmarchyLogo.qml" 644
+  add_file "$source/ScreenrigMark.qml" "$ui/ScreenrigMark.qml" 644
+  add_file "$source/Logo.qml" "$ui/Logo.qml" 644
+}
+
+help() {
+  cat <<HELPEOF
+This hook puts the screenRIG mark into Omarchy's boot splash and drive unlock
+prompt (omarchy-splash) under the screenRIG theme. It goes right after
+omarchy-splash in HOOKS.
+HELPEOF
+}
