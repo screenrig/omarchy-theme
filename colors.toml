@@ -1,0 +1,38 @@
+# screenRIG — brand register (screenrig.brand/v1) for Omarchy.
+# Ground, ink, amber and the level colours are the brand tokens; the ANSI
+# hues the brand does not name are derived and measured >= 4.4:1 on ground.
+mode = "dark"
+
+accent = "#F8B334"
+selection = "#485263"
+selection_foreground = "#FFFFFF"
+muted = "#9CA3AF"
+
+background = "#2A3547"
+dark_background = "#202A38"
+darker_background = "#19212C"
+lighter_background = "#3D4B5F"
+
+foreground = "#D3D8E0"
+dark_foreground = "#9CA3AF"
+light_foreground = "#E9ECF0"
+bright_foreground = "#FFFFFF"
+
+red = "#EA7D68"
+yellow = "#F8B334"
+orange = "#DF7F2A"
+green = "#5BBF82"
+cyan = "#5FB3B0"
+blue = "#7FA9D4"
+magenta = "#C08BCB"
+brown = "#8A5A2B"
+
+bright_red = "#F09A88"
+bright_yellow = "#FAC76A"
+bright_green = "#6FCB8F"
+bright_cyan = "#83C9C6"
+bright_blue = "#9DBEE0"
+bright_magenta = "#D3A6DC"
+
+hyprland_active_border = "rgba(F8B334ff)"
+hyprland_inactive_border = "rgba(3D4B5Fff)"

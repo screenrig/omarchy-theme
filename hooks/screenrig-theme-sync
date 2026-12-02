@@ -1,0 +1,140 @@
+#!/bin/bash
+# screenRIG theme-set hook: $1 is the theme slug Omarchy just applied.
+#
+# Switching to screenrig turns on what a theme folder alone can't carry: the
+# agent companion and its bar head (in place of the Omarchy menu button), the
+# lock screen design, the sound theme, the screensaver and About art, and the
+# Agave font. It saves what it changes first. Switching to any other theme puts
+# every saved value back and turns the agent off.
+#
+# Install: omarchy hook install theme-set hooks/screenrig-theme-sync
+set -u
+
+theme=${1:-}
+[[ -n $theme ]] || theme=$(cat "$HOME/.local/state/omarchy/current/theme.name" 2>/dev/null)
+theme=${theme,,}
+
+state="$HOME/.local/state/screenrig-theme"
+saved="$state/saved"
+shell_json="$HOME/.config/omarchy/shell.json"
+branding="$HOME/.config/omarchy/branding"
+plugin_id="screenrig.agent"
+
+# The theme's source: the linked repository, or the folder Omarchy cloned.
+src=$(readlink -f "$HOME/.config/omarchy/themes/screenrig" 2>/dev/null)
+[[ -d $src ]] || src=""
+
+log() { printf 'screenrig-theme: %s\n' "$*" >&2; }
+
+# Edit shell.json through Omarchy's own helper: it writes the result
+# atomically (a half-written file read by the running shell would be replaced
+# with defaults) and asks the shell to reload. A subshell keeps its failure
+# exit from ending this hook.
+# Usage: shell_edit [jq args...] PROGRAM
+shell_edit() {
+  [[ -f $shell_json ]] || return 0
+  local program=${!#}
+  local args=("${@:1:$#-1}")
+  ( source omarchy-shell-config && commit "$program" "${args[@]}" )
+}
+
+save_state() {
+  mkdir -p "$saved"
+  cp -a "$branding/screensaver.txt" "$saved/screensaver.txt" 2>/dev/null
+  cp -a "$branding/about.txt" "$saved/about.txt" 2>/dev/null
+  gsettings get org.gnome.desktop.sound theme-name > "$saved/sound-theme" 2>/dev/null
+  gsettings get org.gnome.desktop.sound event-sounds > "$saved/event-sounds" 2>/dev/null
+  omarchy-font-current > "$saved/font" 2>/dev/null
+  if [[ -f $shell_json ]]; then
+    # Whether the Omarchy menu button was in the bar, so leaving the theme
+    # puts it back where the agent's head sits then (edits made meanwhile
+    # stay).
+    jq '[.bar.layout[]? | arrays | .[] | .id?] | index("omarchy.menu") != null' "$shell_json" > "$saved/menu-in-bar"
+  fi
+  touch "$state/active"
+}
+
+apply() {
+  if [[ -n $src ]]; then
+    # The agent plugin and the lock design load from the repository, so an
+    # update to the theme updates them too.
+    mkdir -p "$HOME/.config/omarchy/plugins" "$HOME/.config/omarchy/lock-designs" "$HOME/.local/share/sounds"
+    ln -sfn "$src/plugins/$plugin_id" "$HOME/.config/omarchy/plugins/$plugin_id"
+    ln -sfn "$src/lock/ScreenRIG.qml" "$HOME/.config/omarchy/lock-designs/ScreenRIG.qml"
+    ln -sfn "$src/sounds/screenrig" "$HOME/.local/share/sounds/screenrig"
+    mkdir -p "$branding"
+    cp "$src/assets/screensaver.txt" "$branding/screensaver.txt"
+    cp "$src/assets/about.txt" "$branding/about.txt"
+  fi
+
+  gsettings set org.gnome.desktop.sound theme-name screenrig 2>/dev/null
+  gsettings set org.gnome.desktop.sound event-sounds true 2>/dev/null
+
+  # The agent's head takes the Omarchy menu button's place in the bar.
+  shell_edit --arg id "$plugin_id" '
+    .disabledPlugins = ((.disabledPlugins // []) - [$id])
+    | if (.bar.layout // null) == null then . else
+        ([.bar.layout[]? | arrays | .[] | .id?] | index("omarchy.menu") != null) as $menu
+        | .bar.layout |= with_entries(.value |= (
+            if type == "array" then
+              map(select((.id? // "") != $id))
+              | map(if (.id? // "") == "omarchy.menu" then {id: $id} else . end)
+            else . end))
+        | if $menu then . else .bar.layout.left = ([{id: $id}] + (.bar.layout.left // [])) end
+      end'
+
+  # The animated lock design is installed for the Lock Screen Explorer to
+  # offer (Custom > Screen RIG), not selected: its custom designs do not load
+  # in the plugin version this was built against, which falls back to Card.
+  # The lock screen takes the theme through shell.toml's [lock] colours.
+
+  # Agave is the brand face; the font is global, so it is saved and restored.
+  if [[ $(omarchy-font-current 2>/dev/null) != "Agave Nerd Font" ]] && fc-list | grep -q "Agave Nerd Font"; then
+    omarchy-font-set "Agave Nerd Font" >/dev/null 2>&1 &
+  fi
+
+  command -v pw-play >/dev/null && pw-play "$HOME/.local/share/sounds/screenrig/stereo/complete.oga" >/dev/null 2>&1 &
+}
+
+restore() {
+  [[ -d $saved ]] || { rm -f "$state/active"; return 0; }
+
+  [[ -f $saved/screensaver.txt ]] && cp -a "$saved/screensaver.txt" "$branding/screensaver.txt"
+  [[ -f $saved/about.txt ]] && cp -a "$saved/about.txt" "$branding/about.txt"
+
+  local value
+  value=$(cat "$saved/sound-theme" 2>/dev/null)
+  [[ -n $value ]] && gsettings set org.gnome.desktop.sound theme-name "$value" 2>/dev/null
+  value=$(cat "$saved/event-sounds" 2>/dev/null)
+  [[ -n $value ]] && gsettings set org.gnome.desktop.sound event-sounds "$value" 2>/dev/null
+
+  # The agent's head gives its place back to the Omarchy menu button, and
+  # the agent turns off with the theme.
+  local menu
+  menu=$(cat "$saved/menu-in-bar" 2>/dev/null)
+  shell_edit --arg id "$plugin_id" --argjson menu "${menu:-true}" '
+    .disabledPlugins = (((.disabledPlugins // []) - [$id]) + [$id])
+    | if (.bar.layout // null) == null then . else
+        .bar.layout |= with_entries(.value |= (
+          if type == "array" then
+            (if $menu then map(if (.id? // "") == $id then {id: "omarchy.menu"} else . end) else . end)
+            | map(select((.id? // "") != $id))
+          else . end))
+      end'
+
+  value=$(cat "$saved/font" 2>/dev/null)
+  if [[ -n $value && $value != "$(omarchy-font-current 2>/dev/null)" ]]; then
+    omarchy-font-set "$value" >/dev/null 2>&1 &
+  fi
+
+  rm -rf "$saved" "$state/active"
+}
+
+if [[ $theme == screenrig ]]; then
+  [[ -f $state/active ]] || save_state
+  apply
+elif [[ -f $state/active ]]; then
+  restore
+fi
+
+exit 0

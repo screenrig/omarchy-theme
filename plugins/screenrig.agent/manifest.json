@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "id": "screenrig.agent",
+  "name": "screenRIG Agent",
+  "version": "1.0.0",
+  "author": "screenRIG",
+  "license": "MIT",
+  "homepage": "https://github.com/screenrig/omarchy-theme",
+  "description": "The screenRIG agent on your desktop: it watches the pointer, blinks, notices notifications, dozes off when you leave and wakes when you return.",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "service": "Service.qml",
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "screenRIG Agent",
+    "description": "The agent's head, alive in the bar. Click to show or hide it on the desktop; right-click for the Omarchy menu.",
+    "category": "Appearance",
+    "allowMultiple": false,
+    "defaultSection": "left",
+    "defaults": {},
+    "schema": []
+  },
+  "keepLoaded": true
+}

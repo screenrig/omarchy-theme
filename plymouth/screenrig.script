@@ -1,0 +1,370 @@
+# screenRIG Plymouth Theme Script
+# Restyle of Omarchy's omarchy.script: same callbacks and progress logic.
+# The logomark is alive: 64 pre-rendered eye frames cycle at 12.5 fps.
+# Assets come in two densities (1x up to 1080 px tall, 2x above) and are
+# scaled once per layout to the window height (reference: 1080 px).
+
+# Ground #2A3547
+Window.SetBackgroundTopColor(0.165, 0.208, 0.278);
+Window.SetBackgroundBottomColor(0.165, 0.208, 0.278);
+
+# Use these to adjust the progress bar timing
+global.fake_progress_limit = 0.7;  # Target percentage for fake progress (0.0 to 1.0)
+global.fake_progress_duration = 15.0;  # Duration in seconds to reach limit
+
+# Progress bar animation variables
+global.animation_frame = 0;
+global.fake_progress = 0.0;
+global.real_progress = 0.0;
+global.fake_progress_active = 0;
+global.fake_progress_start_time = 0.0;  # Track when fake progress started
+global.password_shown = 0;  # Track if password dialog has been shown
+global.max_progress = 0.0;  # Track the maximum progress reached to prevent backwards movement
+
+# Window size the sprites were last laid out for
+global.layout_width = 0;
+global.layout_height = 0;
+global.scale = 1.0;
+global.density = 0;
+
+# Eye animation: its own clock, because start_fake_progress resets animation_frame
+global.eye_tick = 0;
+global.eye_count = 64;
+global.eye_step = 4;        # refreshes (50 fps) per frame: 12.5 fps, ~5 s per loop
+global.eye_state = "loop";  # loop | closed | down
+global.eye_shown = -1;
+
+global.mode = Plymouth.GetMode();
+if (global.mode == "shutdown" || global.mode == "reboot") {
+  global.eye_state = "closed";
+}
+
+logo.sprite = Sprite();
+logo.sprite.SetOpacity(1);
+
+# Frame ids: 0..63 the loop, -2 closed, -3 looking down
+fun show_eye_frame(id) {
+  if (global.eye_shown != id) {
+    global.eye_shown = id;
+    if (id == -2) logo.sprite.SetImage(logo.closed);
+    else if (id == -3) logo.sprite.SetImage(logo.down);
+    else logo.sprite.SetImage(logo.frames[id]);
+  }
+}
+
+fun update_eyes() {
+  if (global.eye_state == "closed") {
+    show_eye_frame(-2);
+  } else if (global.eye_state == "down") {
+    show_eye_frame(-3);
+  } else {
+    show_eye_frame(Math.Int(global.eye_tick / global.eye_step) % global.eye_count);
+  }
+}
+
+fun refresh_callback() {
+  # Displays can show up after this script ran, e.g. a Thunderbolt monitor
+  # whose DisplayPort tunnel comes up after plymouthd started. The window
+  # grows to the largest display, so re-center everything when it changes.
+  if (Window.GetWidth() != global.layout_width || Window.GetHeight() != global.layout_height) {
+    layout();
+  }
+
+  global.animation_frame++;
+  global.eye_tick++;
+  update_eyes();
+
+  # Animate fake progress to limit over time with easing
+  if (global.fake_progress_active == 1) {
+    # Calculate elapsed time since start
+    elapsed_time = global.animation_frame / 50.0;  # Convert frames to seconds (50 FPS)
+
+    # Calculate linear progress ratio (0 to 1) based on time
+    time_ratio = elapsed_time / global.fake_progress_duration;
+    if (time_ratio > 1.0) time_ratio = 1.0;
+
+    # Apply easing curve: ease-out quadratic
+    # Formula: 1 - (1 - x)^2
+    eased_ratio = 1 - ((1 - time_ratio) * (1 - time_ratio));
+
+    # Calculate fake progress based on eased ratio
+    global.fake_progress = eased_ratio * global.fake_progress_limit;
+
+    # Update progress bar with fake progress
+    update_progress_bar(global.fake_progress);
+  }
+}
+
+Plymouth.SetRefreshFunction(refresh_callback);
+
+#----------------------------------------- Helper Functions --------------------------------
+
+fun draw_progress_bar() {
+  width = Math.Int(progress_bar.width * global.max_progress);
+  if (width < 1) width = 1;  # Ensure minimum width of 1 pixel
+
+  progress_bar.image = progress_bar.original_image.Scale(width, progress_bar.height);
+  progress_bar.sprite.SetImage(progress_bar.image);
+}
+
+fun update_progress_bar(progress) {
+  # Only update if progress is moving forward
+  if (progress > global.max_progress) {
+    global.max_progress = progress;
+    draw_progress_bar();
+  }
+}
+
+fun show_progress_bar() {
+  progress_box.sprite.SetOpacity(1);
+  progress_bar.sprite.SetOpacity(1);
+}
+
+fun hide_progress_bar() {
+  progress_box.sprite.SetOpacity(0);
+  progress_bar.sprite.SetOpacity(0);
+}
+
+fun show_password_dialog() {
+  lock.sprite.SetOpacity(1);
+  entry.sprite.SetOpacity(1);
+  global.eye_state = "down";  # the mark looks at the field
+  update_eyes();
+}
+
+fun hide_password_dialog() {
+  lock.sprite.SetOpacity(0);
+  entry.sprite.SetOpacity(0);
+
+  for (index = 0; bullet.sprites[index]; index++) {
+    bullet.sprites[index].SetOpacity(0);
+  }
+
+  if (global.eye_state == "down") {
+    global.eye_state = "loop";
+    update_eyes();
+  }
+}
+
+fun start_fake_progress() {
+  global.fake_progress_active = 1;
+
+  # Reset fake progress
+  global.animation_frame = 0;
+  global.max_progress = 0.0;
+  global.fake_progress = 0.0;
+  global.fake_progress_start_time = 0.0;
+}
+
+fun stop_fake_progress() {
+  global.fake_progress_active = 0;
+}
+
+#----------------------------------------- Dialogue --------------------------------
+
+entry.sprite = Sprite();
+entry.sprite.SetOpacity(0);
+
+lock.sprite = Sprite();
+lock.sprite.SetOpacity(0);
+
+# Bullet array
+bullet.sprites = [];
+
+fun position_bullet(index) {
+  bullet.sprites[index].SetPosition(entry.x + bullet.inset + index * bullet.pitch, entry.y + entry.height / 2 - bullet.size / 2, 10002);
+}
+
+fun display_normal_callback() {
+  hide_password_dialog();
+
+  # Get current mode
+  mode = Plymouth.GetMode();
+
+  # Only show progress bar for boot and resume modes
+  if ((mode == "boot" || mode == "resume") && global.password_shown == 1) {
+    show_progress_bar();
+    start_fake_progress();
+  }
+}
+
+fun display_password_callback(prompt, bullets) {
+  global.password_shown = 1;  # Mark that password dialog has been shown
+
+  # Stop fake progress when password dialog appears
+  stop_fake_progress();
+  hide_progress_bar();
+  show_password_dialog();
+
+  # Clear all bullets first
+  for (index = 0; bullet.sprites[index]; index++) {
+    bullet.sprites[index].SetOpacity(0);
+  }
+
+  # Create and show bullets for current password (max 21)
+  max_bullets = 21;
+  bullets_to_show = bullets;
+  if (bullets_to_show > max_bullets) {
+    bullets_to_show = max_bullets;
+  }
+
+  for (index = 0; index < bullets_to_show; index++) {
+    if (!bullet.sprites[index]) {
+      bullet.sprites[index] = Sprite(bullet.image);
+      position_bullet(index);
+    }
+
+    bullet.sprites[index].SetOpacity(1);
+  }
+}
+
+Plymouth.SetDisplayNormalFunction(display_normal_callback);
+Plymouth.SetDisplayPasswordFunction(display_password_callback);
+
+#----------------------------------------- Progress Bar --------------------------------
+
+progress_box.sprite = Sprite();
+progress_box.sprite.SetOpacity(0);
+
+progress_bar.sprite = Sprite();
+progress_bar.sprite.SetOpacity(0);
+
+fun progress_callback(duration, progress) {
+  # Track when fake progress starts
+  # Needed because duration and progress freeze during drive decryption
+  if (global.fake_progress_start_time == 0.0) {
+    global.fake_progress_start_time = duration;
+  }
+
+  global.real_progress = progress;
+
+  # Use real progress once its unfrozen and exceeds fake progress
+  if (duration > global.fake_progress_start_time && progress > global.fake_progress) {
+    stop_fake_progress();
+    update_progress_bar(progress);
+  }
+}
+
+Plymouth.SetBootProgressFunction(progress_callback);
+
+#----------------------------------------- Mode text --------------------------------
+
+# Pre-rendered in Agave (the initramfs carries no brand font)
+mode_text.sprite = Sprite();
+mode_text.sprite.SetOpacity(0);
+mode_text.name = "";
+if (global.mode == "reboot") mode_text.name = "reboot";
+if (global.mode == "shutdown") mode_text.name = "shutdown";
+
+#----------------------------------------- Layout --------------------------------
+
+fun px(value) {
+  return Math.Int(value * global.scale + 0.5);
+}
+
+# Load the density that suits this window; scale everything to it once
+fun load_assets() {
+  d = global.density;
+  for (index = 0; index < global.eye_count; index++) {
+    logo.frames[index] = Image("eyes" + d + "x-" + index + ".png").Scale(logo.size, logo.size);
+  }
+  logo.closed = Image("eyes" + d + "x-closed.png").Scale(logo.size, logo.size);
+  logo.down = Image("eyes" + d + "x-down.png").Scale(logo.size, logo.size);
+  global.eye_shown = -1;
+
+  entry.image = Image("entry" + d + "x.png").Scale(entry.width, entry.height);
+  entry.sprite.SetImage(entry.image);
+  lock.image = Image("lock" + d + "x.png").Scale(lock.width, lock.height);
+  lock.sprite.SetImage(lock.image);
+  bullet.image = Image("bullet" + d + "x.png").Scale(bullet.size, bullet.size);
+  for (index = 0; bullet.sprites[index]; index++) {
+    bullet.sprites[index].SetImage(bullet.image);
+  }
+
+  progress_box.image = Image("progress_box" + d + "x.png").Scale(progress_bar.width, progress_bar.height);
+  progress_box.sprite.SetImage(progress_box.image);
+  progress_bar.original_image = Image("progress_bar" + d + "x.png");
+  draw_progress_bar();
+
+  if (mode_text.name != "") {
+    raw = Image("text" + d + "x-" + mode_text.name + ".png");
+    mode_text.image = raw.Scale(Math.Int(raw.GetWidth() * global.scale / d + 0.5), Math.Int(raw.GetHeight() * global.scale / d + 0.5));
+    mode_text.sprite.SetImage(mode_text.image);
+    mode_text.sprite.SetOpacity(1);
+  }
+}
+
+# Center the mark, dialogue and progress bar for the current window size
+fun layout() {
+  global.layout_width = Window.GetWidth();
+  global.layout_height = Window.GetHeight();
+  global.scale = global.layout_height / 1080;
+  if (global.scale <= 0) global.scale = 1;
+  global.density = 1;
+  if (global.layout_height > 1080) global.density = 2;
+
+  logo.size = px(160);
+  entry.width = px(320);
+  entry.height = px(40);
+  lock.width = px(16);
+  lock.height = px(20);
+  bullet.size = px(6);
+  if (bullet.size < 3) bullet.size = 3;
+  bullet.inset = px(16);
+  bullet.pitch = px(12);
+  progress_bar.width = px(240);
+  progress_bar.height = px(2);
+  if (progress_bar.height < 2) progress_bar.height = 2;
+
+  load_assets();
+  update_eyes();
+
+  logo.x = Math.Int(global.layout_width / 2 - logo.size / 2);
+  logo.y = Math.Int(global.layout_height / 2 - logo.size / 2);
+  logo.sprite.SetPosition(logo.x, logo.y, 1);
+  below = logo.y + logo.size + px(40);
+
+  # Lock + gap + field, centred as one group
+  group = lock.width + px(12) + entry.width;
+  entry.x = Math.Int(global.layout_width / 2 - group / 2 + lock.width + px(12));
+  entry.y = below;
+  entry.sprite.SetPosition(entry.x, entry.y, 10001);
+
+  lock.x = entry.x - px(12) - lock.width;
+  lock.y = Math.Int(entry.y + entry.height / 2 - lock.height / 2);
+  lock.sprite.SetPosition(lock.x, lock.y, 10001);
+
+  for (index = 0; bullet.sprites[index]; index++) {
+    position_bullet(index);
+  }
+
+  progress_box.x = Math.Int(global.layout_width / 2 - progress_bar.width / 2);
+  progress_box.y = Math.Int(entry.y + entry.height / 2 - progress_bar.height / 2);
+  progress_box.sprite.SetPosition(progress_box.x, progress_box.y, 0);
+  progress_bar.sprite.SetPosition(progress_box.x, progress_box.y, 1);
+
+  if (mode_text.name != "") {
+    mode_text.sprite.SetPosition(Math.Int(global.layout_width / 2 - mode_text.image.GetWidth() / 2), Math.Int(entry.y + entry.height / 2 - mode_text.image.GetHeight() / 2), 2);
+  }
+}
+
+layout();
+
+#----------------------------------------- Message --------------------------------
+
+message_sprite = Sprite();
+message_sprite.SetPosition(10, 10, 10000);
+
+fun display_message_callback(text) {
+  # Plymouth's own font: messages are dynamic. Muted #9CA3AF.
+  message = Image.Text(text, 0.612, 0.639, 0.686);
+  message_sprite.SetImage(message);
+  message_sprite.SetOpacity(1);
+}
+
+fun hide_message_callback(text) {
+  message_sprite.SetOpacity(0);
+}
+
+Plymouth.SetDisplayMessageFunction(display_message_callback);
+Plymouth.SetHideMessageFunction(hide_message_callback);

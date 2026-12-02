@@ -1,0 +1,10 @@
+[SddmGreeterTheme]
+Name=screenRIG
+Description=screenRIG login: brand ground, Agave, the living logomark
+Author=screenRIG
+Type=sddm-theme
+Version=1.0
+MainScript=Main.qml
+ConfigFile=theme.conf
+Screenshot=preview-mark.png
+QtVersion=6

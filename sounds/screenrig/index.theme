@@ -1,0 +1,8 @@
+[Sound Theme]
+Name=screenRIG
+Comment=Soft, warm, tactile sounds from the screenRIG screen-robot
+Directories=stereo
+Inherits=freedesktop
+
+[stereo]
+OutputProfile=stereo
