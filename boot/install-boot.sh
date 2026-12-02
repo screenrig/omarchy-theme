@@ -139,21 +139,19 @@ splash_install() {
 
   cover_install
 
-  local stamp
-  stamp=$(mktemp)
   rebuild_initramfs
 
-  # The new images carry the screenRIG logo: initramfs files, or unified kernel
-  # images with one inside.
+  # The boot images carry the screenRIG logo: initramfs files, or unified kernel
+  # images with one inside. All of them are looked at, not only those the
+  # rebuild wrote: limine-mkinitcpio leaves an image that came out the same.
   local image found=0
   while IFS= read -r -d '' image; do
     if carries_mark "$image"; then
       echo "Boot image with the screenRIG mark: $image"
       found=1
     fi
-  done < <(find /boot -type f \( -name 'initramfs*' -o -name '*.efi' \) -newer "$stamp" -print0 2>/dev/null)
-  rm -f "$stamp"
-  (( found )) || echo "No rebuilt boot image under /boot carries the screenRIG mark; check HOOKS for omarchy-splash." >&2
+  done < <(find /boot -type f \( -name 'initramfs*' -o -name '*.efi' \) -print0 2>/dev/null)
+  (( found )) || echo "No boot image under /boot carries the screenRIG mark; check HOOKS for omarchy-splash." >&2
   echo "screenRIG boot splash, unlock prompt, login and shutdown screens installed."
   escape_hatch
 }
