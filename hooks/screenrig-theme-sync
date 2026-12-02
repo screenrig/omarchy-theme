@@ -65,6 +65,9 @@ apply() {
     mkdir -p "$branding"
     cp "$src/assets/screensaver.txt" "$branding/screensaver.txt"
     cp "$src/assets/about.txt" "$branding/about.txt"
+    # A running shell finds a plugin folder it has not seen only on a rescan;
+    # without one the bar would name a widget it cannot load.
+    omarchy-shell -q shell rescanPlugins >/dev/null 2>&1 || true
   fi
 
   gsettings set org.gnome.desktop.sound theme-name screenrig 2>/dev/null
