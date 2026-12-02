@@ -4,18 +4,14 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import qs.Commons
 
-// The screenRIG agent as a desk companion. One window per screen sits on the
-// desktop layer (under every window, over the wallpaper) in the bottom-right
-// corner. It looks at whatever takes your attention (the window that gets
-// focus or opens) and at notifications as they arrive, dozes when the
-// screensaver starts and wakes when it ends. Clicking it makes it happy.
+// The screenRIG agent: its head lives in the bar (BarWidget.qml), and it draws
+// the screensaver over Omarchy's own while that runs. It falls asleep with the
+// screensaver, wakes when it ends, smiles on unlock, and plays the theme's
+// notification, lock and unlock sounds.
 //
 // Settings live on this plugin's entry in shell.json:
-//   shown   (bool, default true)   the companion on the desktop
-//   sounds  (bool, default true)   its sounds and the theme's event sounds
-//   size    (int,  default 96)     head width in px, before font scaling
-//   layer   ("desktop" | "above")  under windows, or above them
-//   screensaver (bool, default true) draw the screenRIG screensaver
+//   sounds      (bool, default true)  its sounds
+//   screensaver (bool, default true)  draw the screenRIG screensaver
 Item {
   id: root
 
@@ -32,17 +28,14 @@ Item {
   }
   function setting(key, fallback) { return entry[key] === undefined ? fallback : entry[key] }
 
-  readonly property bool shown: setting("shown", true) === true
   readonly property bool sounds: setting("sounds", true) === true
-  readonly property int size: Math.max(48, Math.min(256, Number(setting("size", 96)) || 96))
-  readonly property bool above: String(setting("layer", "desktop")) === "above"
+  readonly property bool screensaver: setting("screensaver", true) === true
 
   property bool dozing: false
   readonly property bool hyprland: !!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")
 
-  // Emitted for the windows: every companion reacts.
+  // For the bar head and the screensaver.
   signal celebrate()
-  signal glance(real x, real y, bool startled)
   signal sleepNow()
   signal wakeNow()
 
@@ -54,16 +47,7 @@ Item {
   }
   Process { id: player }
 
-  function updateEntry(change) {
-    if (!shell || typeof shell.updateEntryInline !== "function") return
-    var current = JSON.parse(JSON.stringify(entry || {}))
-    for (var k in change) current[k] = change[k]
-    shell.updateEntryInline(pluginId, current)
-  }
-
-  function toggleShown() { updateEntry({ shown: !shown }) }
-
-  // ---------------------------------------------------------- the desktop
+  // ------------------------------------------------------- the screensaver
 
   // Omarchy's screensaver windows, by address, from Hyprland's own events:
   // openwindow carries "address,workspace,class,title", closewindow the address.
@@ -74,12 +58,8 @@ Item {
     function onRawEvent(event) {
       var name = event ? String(event.name) : ""
       var data = event ? String(event.data) : ""
-      if (name === "activewindowv2" && data !== "" && data !== ",") {
-        Qt.callLater(root.lookAtWindow, data.replace(/^0x/, ""), false)
-      } else if (name === "openwindow") {
+      if (name === "openwindow") {
         var parts = data.split(",")
-        if (parts.length >= 3 && parts[2] !== "org.omarchy.screensaver")
-          Qt.callLater(root.lookAtWindow, parts[0].replace(/^0x/, ""), true)
         if (parts.length >= 3 && parts[2] === "org.omarchy.screensaver") {
           var next = Object.assign({}, root.screensaverWindows)
           next[parts[0].replace(/^0x/, "")] = true
@@ -92,22 +72,6 @@ Item {
         root.screensaverWindows = rest
         root.syncScreensaver()
       }
-    }
-  }
-
-  // The agent's eyes follow your attention: the centre of the window that
-  // took focus, in global layout pixels. It knows the window from Hyprland's
-  // own list, refreshed for the occasion.
-  function lookAtWindow(address, startled) {
-    if (dozing) return
-    Hyprland.refreshToplevels()
-    var levels = Hyprland.toplevels.values
-    for (var i = 0; i < levels.length; i++) {
-      var ipc = levels[i].lastIpcObject
-      if (!ipc || String(ipc.address || "").replace(/^0x/, "") !== address) continue
-      if (!ipc.at || !ipc.size) return
-      glance(ipc.at[0] + ipc.size[0] / 2, ipc.at[1] + ipc.size[1] / 2, startled)
-      return
     }
   }
 
@@ -142,8 +106,21 @@ Item {
     onTriggered: clientsProbe.running = true
   }
 
-  // A notification arrived: look up toward where they appear, and blink twice
-  // out loud unless Do Not Disturb is on.
+  property bool previewScreensaver: false
+  Variants {
+    model: (root.screensaver && root.dozing) || root.previewScreensaver ? Quickshell.screens : []
+    delegate: Component {
+      ScreensaverWindow {
+        required property var modelData
+        screen: modelData
+        service: root
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- sounds
+
+  // A notification arrived: two blinks out loud, unless Do Not Disturb is on.
   readonly property var notifications: shell && typeof shell.serviceFor === "function"
     ? shell.serviceFor("omarchy.notifications") : null
   Connections {
@@ -151,8 +128,6 @@ Item {
     ignoreUnknownSignals: true
     function onArrivingChanged() {
       if (!root.notifications || !root.notifications.arriving) return
-      var s = Quickshell.screens.length ? Quickshell.screens[0] : null
-      root.glance(s ? s.width : 4000, 0, true)
       if (!root.notifications.doNotDisturb) root.play("message-new-instant")
     }
   }
@@ -173,40 +148,12 @@ Item {
     }
   }
 
-  // --------------------------------------------------------------- windows
-
-  Variants {
-    model: root.shown ? Quickshell.screens : []
-    delegate: Component {
-      CompanionWindow {
-        required property var modelData
-        screen: modelData
-        service: root
-      }
-    }
-  }
-
-  // The screenRIG screensaver, over Omarchy's own while it runs.
-  readonly property bool screensaver: setting("screensaver", true) === true
-  property bool previewScreensaver: false
-  Variants {
-    model: (root.screensaver && root.dozing) || root.previewScreensaver ? Quickshell.screens : []
-    delegate: Component {
-      ScreensaverWindow {
-        required property var modelData
-        screen: modelData
-        service: root
-      }
-    }
-  }
-
   ShellIpc {
     target: "screenrig.agent"
     function screensaver(on: bool): void { root.previewScreensaver = on }
     function celebrate(): void { root.celebrate(); root.play("complete") }
     function sleep(): void { root.dozing = true; root.sleepNow() }
     function wake(): void { root.dozing = false; root.wakeNow() }
-    function toggle(): void { root.toggleShown() }
     function play(name: string): void { root.play(name) }
   }
 }

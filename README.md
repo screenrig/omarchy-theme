@@ -11,7 +11,7 @@ amber, Agave everywhere, and the agent itself living on your desktop.
 | --- | --- |
 | **Palette** | `colors.toml` and `shell.toml` from `screenrig.brand/v1`: ground `#2A3547`, surface `#3D4B5F`, well `#202A38`, ink `#D3D8E0`, amber `#F8B334`. Lines are the foreground at low alpha, never a grey. Amber marks focus and attention only. The ANSI hues the brand does not name are derived and measured at 4.4:1 or better on the ground. |
 | **Windows** | Hard, quiet edges: a 2 px amber border on the focused window, surface tone on the rest, 4 px card radius. |
-| **The agent** | `plugins/screenrig.agent`, a shell plugin. The logomark's face, alive, on the desktop layer in the bottom-right corner (under every window). It looks at the window that takes focus or opens, glances up at notifications, blinks, gets bored, yawns, dozes, and smiles when you click it. Its head also replaces the Omarchy menu button in the bar: left-click opens the menu as before, right-click shows or hides the agent. |
+| **The agent** | `plugins/screenrig.agent`, a shell plugin. The logomark's face, alive, in place of the Omarchy menu button in the bar: it blinks, glances around, gets bored and dozes, falls asleep with the screensaver and smiles when you unlock. Left-click opens the Omarchy menu, right-click a terminal, as before. |
 | **Screensaver** | When Omarchy's screensaver starts, the agent draws its own over it: the agent asleep and breathing above the time, drifting to a new spot every minute, now and then opening its eyes to look around. Omarchy still decides when it starts and ends. |
 | **Sounds** | `sounds/screenrig`, a freedesktop sound theme in the family of the Player startup film and the operator panel: login and logout, lock and unlock, notification, warning, error, complete, capture, volume, device and power. The agent plays lock, unlock and notification sounds itself (respecting Do Not Disturb). See `sounds/README.md` for levels. |
 | **Lock screen** | The stock lock takes the theme through `shell.toml`. `lock/ScreenRIG.qml` is an animated design for the Lock Screen Explorer plugin, where the agent watches the field as you type and shakes its head at a wrong password. |
@@ -50,14 +50,11 @@ On the `screenrig.agent` entry in `~/.config/omarchy/shell.json`:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `shown` | `true` | The agent on the desktop |
 | `sounds` | `true` | Its sounds |
-| `size` | `96` | Head width in pixels, before font scaling |
-| `layer` | `"desktop"` | `"above"` puts it over windows |
 | `screensaver` | `true` | Draw the screenRIG screensaver |
 
 From a terminal: `omarchy-shell screenrig.agent celebrate`, `sleep`, `wake`,
-`toggle`, `play <sound>`, `screensaver true|false` (a preview).
+`play <sound>`, `screensaver true|false` (a preview).
 
 ## Rebuilding assets
 

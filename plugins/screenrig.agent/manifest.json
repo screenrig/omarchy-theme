@@ -6,7 +6,7 @@
   "author": "screenRIG",
   "license": "MIT",
   "homepage": "https://github.com/screenrig/omarchy-theme",
-  "description": "The screenRIG agent on your desktop: it watches the pointer, blinks, notices notifications, dozes off when you leave and wakes when you return.",
+  "description": "The screenRIG agent in your bar, in place of the Omarchy menu button: it blinks, glances around, falls asleep with the screensaver it draws, and smiles when you unlock.",
   "kinds": [
     "service",
     "bar-widget"
@@ -17,7 +17,7 @@
   },
   "barWidget": {
     "displayName": "screenRIG Agent",
-    "description": "The agent's head, alive in the bar. Click to show or hide it on the desktop; right-click for the Omarchy menu.",
+    "description": "The agent's head, alive in the bar. Left-click opens the Omarchy menu, right-click a terminal.",
     "category": "Appearance",
     "allowMultiple": false,
     "defaultSection": "left",

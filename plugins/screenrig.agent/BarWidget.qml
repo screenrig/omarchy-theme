@@ -3,8 +3,8 @@ import qs.Commons
 import qs.Ui
 
 // The Omarchy menu button, worn by the agent: the colour logomark, alive,
-// blinking and glancing in the bar. Left-click opens the Omarchy menu like the
-// stock button; right-click shows or hides the agent on the desktop.
+// blinking and glancing in the bar. It behaves like the stock button:
+// left-click opens the Omarchy menu, right-click opens a terminal.
 BarWidget {
   id: root
   moduleName: "screenrig.agent"
@@ -19,7 +19,6 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    tooltipText: "screenRIG · right-click to " + (root.svc && root.svc.shown ? "hide" : "show") + " the agent"
     iconComponent: Component {
       Item {
         LogoCharacter {
@@ -42,7 +41,7 @@ BarWidget {
     onPressed: function(buttonCode) {
       if (!root.bar) return
       if (buttonCode === Qt.RightButton) {
-        if (root.svc) root.svc.toggleShown()
+        root.bar.run("xdg-terminal-exec")
         return
       }
       if (root.svc) root.svc.play("screenrig-panel-pop")
