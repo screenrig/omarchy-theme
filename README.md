@@ -48,19 +48,24 @@ Omarchy's files:
 - `screenrig-shutdown-icon.path` keeps the sleeping mark as
   `/var/lib/omarchy/login/shutdown.png`, which Omarchy rewrites at every
   theme change and draws on the shutdown screen.
-- `/usr/local/bin/omarchy-launch-shell` covers the desktop's startup cover,
-  the boot splash's look that Omarchy holds for a second or two after login
-  while the shell loads. Hyprland starts Omarchy's launcher by that name, and
-  `/usr/local/bin` comes ahead of `/usr/bin` on PATH. As a session starts
-  under the screenRIG theme, the wrapper runs a copy of Omarchy's launcher,
-  made by `splash/cover-launcher`, in which one line differs: the cover, and
-  nothing else, sees an `OMARCHY_PATH` that is Omarchy's tree as links except
-  for the splash UI, whose `Logo.qml` is `CoverLogo.qml`. The cover itself is
+- `/usr/local/lib/screenrig-splash/bin/omarchy-launch-shell` covers the
+  desktop's startup cover, the boot splash's look that Omarchy holds for a
+  second or two after login while the shell loads. Hyprland starts Omarchy's
+  launcher by that name once its config has loaded, with Omarchy's own bin
+  directory first on PATH. The theme's `hyprland.lua`, which Omarchy loads
+  after setting that order and only while the screenRIG theme is current, puts
+  the wrapper's directory, which holds nothing else, ahead of it; should
+  anything there fail, PATH stays as Omarchy set it. As a session starts under
+  the theme, the wrapper runs a copy of Omarchy's launcher, made by
+  `splash/cover-launcher`, in which one line differs: the cover, and nothing
+  else, sees an `OMARCHY_PATH` that is Omarchy's tree as links except for the
+  splash UI, whose `Logo.qml` is `CoverLogo.qml`. The cover itself is
   Omarchy's, run from its own place, and the shell starts exactly as before.
   At any other launch (a restarted shell, another theme), or when the copy
   cannot be made as intended, the wrapper runs Omarchy's launcher unchanged
   and says why in the journal (`journalctl -t screenrig-splash`). The installer
-  makes the copy once first and leaves the wrapper out if it cannot.
+  makes the copy once first and leaves the wrapper out if it cannot. It takes
+  effect at the next login, or at once after `omarchy-theme-refresh`.
 
 `Logo.qml` shows the mark only when the splash's accent is screenRIG amber, so
 other themes get Omarchy's wordmark with no rebuild. Before replacing the logo,
@@ -94,8 +99,12 @@ launcher at all). The cover's drawing code, taken from 4.6.0-rc2 as it is, was
 rendered in a headless compositor through that copy, kept outside the cover's
 own directory as it is on a real machine: the mark awake from the first frame,
 within a pixel of where the boot splash draws it, and Omarchy's wordmark under
-another accent. The real cover needs Hyprland, so its first full run is on a
-real machine.
+another accent. On a laptop running 4.6.0-rc2, Omarchy's own cover, started
+through Hyprland with the copy, showed the mark, with no errors in its log.
+The theme's PATH change ran under Lua 5.4 and LuaJIT with a stand-in for
+Hyprland: the wrapper's directory first and Omarchy's bin directory second,
+whatever PATH and `OMARCHY_PATH` were, and no change at all when the wrapper is
+missing or Hyprland refuses the change.
 
 ## Switching away
 

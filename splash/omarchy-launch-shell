@@ -1,20 +1,25 @@
 #!/bin/bash
-# screenRIG theme for Omarchy: installed as /usr/local/bin/omarchy-launch-shell
-# by boot/install-boot.sh.
+# screenRIG theme for Omarchy: installed as
+# /usr/local/lib/screenrig-splash/bin/omarchy-launch-shell by
+# boot/install-boot.sh, alone in its directory.
 #
 # Hyprland starts Omarchy's shell, the bar and the lock screen with it, by this
-# name (default/hypr/autostart.lua, omarchy-restart-shell), and /usr/local/bin
-# comes ahead of /usr/bin on PATH, so this runs in place of Omarchy's launcher,
-# /usr/bin/omarchy-launch-shell. It runs that launcher unchanged, except as a
-# session starts under the screenRIG theme: then it runs a copy of it whose
-# startup cover, the boot splash's look held until the desktop has loaded,
-# shows the screenRIG mark in place of Omarchy's logo
+# name (default/hypr/autostart.lua, omarchy-restart-shell). Omarchy puts its
+# own bin directory first on Hyprland's PATH (default/hypr/envs.lua); the
+# screenRIG theme's hyprland.lua, which Omarchy loads after that, puts this
+# directory ahead of it while the theme is current. So this runs in place of
+# Omarchy's launcher, /usr/bin/omarchy-launch-shell. It runs that launcher
+# unchanged, except as a session starts under the screenRIG theme: then it runs
+# a copy of it whose startup cover, the boot splash's look held until the
+# desktop has loaded, shows the screenRIG mark in place of Omarchy's logo
 # (/usr/local/lib/screenrig-splash/cover-launcher). When that copy cannot be
 # made as intended, Omarchy's launcher runs unchanged.
 
 stock=/usr/bin/omarchy-launch-shell
 self=${BASH_SOURCE[0]}
-mark="# screenRIG theme for Omarchy: installed as /usr/local/bin/omarchy-launch-shell"
+# The first line of this file's comment, here and in the copies earlier
+# versions installed elsewhere.
+mark="# screenRIG theme for Omarchy: installed as"
 
 # Omarchy's launcher: in its own place, or else the next on PATH that is
 # neither this nor another copy of it.

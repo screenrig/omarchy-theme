@@ -34,6 +34,24 @@ rebuild_initramfs() {
   fi
 }
 
+# Whether a boot image carries the screenRIG mark: an initramfs, or a unified
+# kernel image (.efi) with one inside. The whole listing is read before it is
+# searched, so a match never cuts lsinitcpio short.
+carries_mark() {
+  local image=$1 initrd listing=""
+  if [[ $image == *.efi ]]; then
+    command -v objcopy >/dev/null 2>&1 || return 1
+    initrd=$(mktemp)
+    if objcopy -O binary --only-section=.initrd "$image" "$initrd" 2>/dev/null; then
+      listing=$(lsinitcpio -l "$initrd" 2>/dev/null) || true
+    fi
+    rm -f "$initrd"
+  else
+    listing=$(lsinitcpio -l "$image" 2>/dev/null) || true
+  fi
+  [[ $listing == *usr/lib/omarchy-splash/ui/ScreenrigMark.qml* ]]
+}
+
 # Omarchy 4.6's own boot splash and login screen.
 omarchy_splash() {
   [[ -f /etc/initcpio/install/omarchy-splash && -f /usr/share/omarchy/default/splash/ui/Logo.qml ]]
@@ -48,9 +66,13 @@ dropin=/etc/mkinitcpio.conf.d/zz-screenrig-splash.conf
 units=(screenrig-shutdown-icon.path screenrig-shutdown-icon.service)
 greetd_conf=/etc/greetd/config.toml
 stock_greeter=/usr/share/omarchy/default/splash/greeter
-# Ahead of Omarchy's /usr/bin/omarchy-launch-shell on PATH (splash/omarchy-launch-shell).
-wrapper=/usr/local/bin/omarchy-launch-shell
-wrapper_mark="# screenRIG theme for Omarchy: installed as /usr/local/bin/omarchy-launch-shell"
+# The startup cover's launcher (splash/omarchy-launch-shell), alone in a
+# directory that the screenRIG theme's hyprland.lua puts ahead of Omarchy's bin
+# directory on Hyprland's PATH. Earlier versions put it in /usr/local/bin,
+# which Omarchy's PATH never reaches first; that copy is removed.
+wrapper=$lib/bin/omarchy-launch-shell
+old_wrapper=/usr/local/bin/omarchy-launch-shell
+wrapper_mark="# screenRIG theme for Omarchy: installed as"
 stock_launcher=/usr/bin/omarchy-launch-shell
 
 # A snapshot of the system as it was, before anything here changes it.
@@ -87,8 +109,7 @@ splash_install() {
   kver=$(uname -r)
   [[ -d /usr/lib/modules/$kver ]] || kver=$(ls -1 /usr/lib/modules | sort -V | tail -n 1)
   staged=$(mktemp --suffix=.img)
-  if ! /usr/bin/mkinitcpio -k "$kver" -g "$staged" >"$log" 2>&1 ||
-    ! lsinitcpio -l "$staged" 2>/dev/null | grep -q 'usr/lib/omarchy-splash/ui/ScreenrigMark.qml'; then
+  if ! /usr/bin/mkinitcpio -k "$kver" -g "$staged" >"$log" 2>&1 || ! carries_mark "$staged"; then
     rm -f "$staged" "$hook" "$dropin"
     cover_uninstall
     rm -rf "$share" "$lib"
@@ -122,36 +143,40 @@ splash_install() {
   stamp=$(mktemp)
   rebuild_initramfs
 
-  # The new images carry the screenRIG logo.
+  # The new images carry the screenRIG logo: initramfs files, or unified kernel
+  # images with one inside.
   local image found=0
   while IFS= read -r -d '' image; do
-    if lsinitcpio -l "$image" 2>/dev/null | grep -q 'usr/lib/omarchy-splash/ui/ScreenrigMark.qml'; then
+    if carries_mark "$image"; then
       echo "Boot image with the screenRIG mark: $image"
       found=1
     fi
-  done < <(find /boot -type f -name 'initramfs*' -newer "$stamp" -print0 2>/dev/null)
+  done < <(find /boot -type f \( -name 'initramfs*' -o -name '*.efi' \) -newer "$stamp" -print0 2>/dev/null)
   rm -f "$stamp"
   (( found )) || echo "No rebuilt boot image under /boot carries the screenRIG mark; check HOOKS for omarchy-splash." >&2
   echo "screenRIG boot splash, unlock prompt, login and shutdown screens installed."
   escape_hatch
 }
 
-# The desktop's startup cover: Omarchy's launcher, shadowed on PATH by
-# screenRIG's (splash/omarchy-launch-shell), which runs a copy of it whose
-# cover shows the mark (splash/cover-launcher). That copy is made once here
-# first, from the installed Omarchy; if it cannot be, the wrapper stays out
-# and the cover keeps Omarchy's logo. Nothing else depends on this step.
+# The desktop's startup cover: Omarchy's launcher, put behind screenRIG's
+# (splash/omarchy-launch-shell) on Hyprland's PATH by the theme's hyprland.lua,
+# which runs a copy of it whose cover shows the mark (splash/cover-launcher).
+# That copy is made once here first, from the installed Omarchy; if it cannot
+# be, the wrapper stays out and the cover keeps Omarchy's logo. Nothing else
+# depends on this step.
 cover_install() {
   local trial problem
+  remove_ours "$old_wrapper"
   if [[ -e $wrapper ]] && ! grep -qF "$wrapper_mark" "$wrapper"; then
     echo "Startup cover: $wrapper is not screenRIG's; left as it is, and the cover keeps Omarchy's logo."
     return 0
   fi
   trial=$(mktemp -d)
   if problem=$(OMARCHY_PATH=/usr/share/omarchy "$lib/cover-launcher" "$trial/screenrig-cover" "$stock_launcher" 2>&1); then
-    install -m 0755 "$src/splash/omarchy-launch-shell" "$wrapper"
+    install -D -m 0755 "$src/splash/omarchy-launch-shell" "$wrapper"
     echo "Startup cover: $wrapper runs Omarchy's launcher with the screenRIG mark on the startup cover."
-    hyprland_launcher
+    echo "  The screenRIG theme's hyprland.lua puts it first on Hyprland's PATH from the next login,"
+    echo "  or at once after omarchy-theme-refresh (as yourself, under the screenRIG theme)."
   else
     rm -f "$wrapper"
     echo "Startup cover: ${problem:-cover-launcher failed}. It keeps Omarchy's logo."
@@ -159,24 +184,17 @@ cover_install() {
   rm -rf "$trial"
 }
 
-# Hyprland starts the launcher by name, on its own PATH: which one that finds.
-hyprland_launcher() {
-  local pid path found
-  pid=$(pgrep -o -x -u "${SUDO_USER:-root}" Hyprland 2>/dev/null) || return 0
-  path=$(tr '\0' '\n' <"/proc/$pid/environ" 2>/dev/null | sed -n 's/^PATH=//p') || true
-  [[ -n $path ]] || return 0
-  found=$(PATH=$path type -P omarchy-launch-shell) || true
-  if [[ $found -ef $wrapper ]]; then
-    echo "  Hyprland's PATH finds it ahead of Omarchy's."
-  else
-    echo "  Hyprland's PATH finds ${found:-no omarchy-launch-shell} first, so the cover keeps Omarchy's logo." >&2
+# Removes the launcher at the path given, when it is screenRIG's.
+remove_ours() {
+  if [[ -e $1 ]] && grep -qF "$wrapper_mark" "$1"; then
+    rm -f "$1"
   fi
+  return 0
 }
 
 cover_uninstall() {
-  if [[ -e $wrapper ]] && grep -qF "$wrapper_mark" "$wrapper"; then
-    rm -f "$wrapper"
-  fi
+  remove_ours "$wrapper"
+  remove_ours "$old_wrapper"
 }
 
 # Should the unlock prompt ever not show, Omarchy's switch for a text console
