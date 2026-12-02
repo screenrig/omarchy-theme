@@ -2,7 +2,8 @@
 # Install the screenRIG theme for Omarchy.
 #
 #   ./install.sh               theme, agent, lock screen, sounds, screensaver
-#   ./install.sh --with-boot   also the Plymouth boot splash and SDDM login (sudo)
+#   ./install.sh --with-boot   also boot/install-boot.sh (sudo): the login and
+#                              shutdown screens on Omarchy 4.6, Plymouth and SDDM before
 #   ./install.sh --uninstall   switch away first, then run this to remove it
 set -euo pipefail
 

@@ -1,21 +1,29 @@
 #!/bin/bash
-# Install the screenRIG boot splash and login screen.
+# Install the screenRIG login screen, shutdown screen and, if asked, boot splash.
 #
-#   sudo boot/install-boot.sh             install, or reinstall (idempotent)
-#   sudo boot/install-boot.sh --uninstall back to Omarchy's own
+#   sudo boot/install-boot.sh                       install, or reinstall
+#   sudo boot/install-boot.sh --with-boot-splash    also the boot splash
+#   sudo boot/install-boot.sh --without-boot-splash take the boot splash out
+#   sudo boot/install-boot.sh --uninstall           back to Omarchy's own
 #
 # Omarchy 4.6 and later draw the boot splash, the drive unlock prompt and the
 # login screen themselves (the omarchy-splash initramfs hook, and greetd's
 # Quickshell greeter), in the theme's colors. There this puts the living
-# screenRIG mark in place of Omarchy's wordmark (splash/), and the mark asleep
-# on the shutdown screen. Under any theme but screenRIG they keep Omarchy's
-# own logo, so switching themes needs no rebuild.
+# screenRIG mark in place of Omarchy's wordmark on the login screen
+# (splash/), and the mark asleep on the shutdown screen. Under any theme but
+# screenRIG they keep Omarchy's own logo.
+#
+# The boot splash and drive unlock prompt live in the boot image, which every
+# kernel update rebuilds, so they are opt-in: --with-boot-splash adds the
+# screenRIG hook to the boot image, and the mark to the desktop's startup
+# cover, which carries on the boot splash's picture. The choice is kept: a
+# later run without either option installs what the last one chose.
 #
 # Older Omarchy draws them with Plymouth and SDDM; there this installs the
-# screenRIG themes for those (plymouth/, sddm/).
+# screenRIG themes for those (plymouth/, sddm/) and rebuilds the boot image.
 #
-# Either way the boot image is rebuilt (limine-mkinitcpio when present, else
-# mkinitcpio -P), and nothing in Omarchy's own directories is changed.
+# Boot images are rebuilt with limine-mkinitcpio when present, else
+# mkinitcpio -P, and nothing in Omarchy's own directories is changed.
 
 set -euo pipefail
 
@@ -64,6 +72,9 @@ lib=/usr/local/lib/screenrig-splash
 hook=/etc/initcpio/install/screenrig-splash
 dropin=/etc/mkinitcpio.conf.d/zz-screenrig-splash.conf
 units=(screenrig-shutdown-icon.path screenrig-shutdown-icon.service)
+# Present while the boot splash is chosen (--with-boot-splash), so that later
+# runs without an option keep it.
+boot_choice=$lib/with-boot-splash
 greetd_conf=/etc/greetd/config.toml
 stock_greeter=/usr/share/omarchy/default/splash/greeter
 # The startup cover's launcher (splash/omarchy-launch-shell), alone in a
@@ -78,46 +89,80 @@ stock_launcher=/usr/bin/omarchy-launch-shell
 # A snapshot of the system as it was, before anything here changes it.
 snapshot() {
   if command -v snapper >/dev/null 2>&1 && snapper -c root list >/dev/null 2>&1; then
-    snapper -c root create --description "Before the screenRIG boot splash" && echo "Snapper snapshot taken: \"Before the screenRIG boot splash\"."
+    snapper -c root create --description "$1" && echo "Snapper snapshot taken: \"$1\"."
   fi
 }
 
+# The boot images under /boot, initramfs files and unified kernel images,
+# that carry the screenRIG mark. All of them are looked at, not only those a
+# rebuild wrote: limine-mkinitcpio leaves an image that came out the same.
+images_with_mark() {
+  local image
+  while IFS= read -r -d '' image; do
+    carries_mark "$image" && printf '%s\n' "$image"
+  done < <(find /boot -type f \( -name 'initramfs*' -o -name '*.efi' \) -print0 2>/dev/null)
+  return 0
+}
+
+# $1 is yes for the boot splash and startup cover too, no for the login and
+# shutdown screens alone.
 splash_install() {
-  local f
-  for f in Logo.qml CoverLogo.qml ScreenrigMark.qml shutdown.png greeter shutdown-icon logo-fits cover-launcher omarchy-launch-shell initcpio-install mkinitcpio.conf "${units[@]}"; do
+  local with_boot=$1 f had_hook=no marked
+  local needed=(Logo.qml ScreenrigMark.qml shutdown.png greeter shutdown-icon logo-fits "${units[@]}")
+  [[ $with_boot == yes ]] && needed+=(CoverLogo.qml cover-launcher omarchy-launch-shell initcpio-install mkinitcpio.conf)
+  for f in "${needed[@]}"; do
     [[ -f $src/splash/$f ]] || { echo "Missing $src/splash/$f" >&2; exit 1; }
   done
 
-  snapshot
+  if [[ $with_boot == yes ]]; then
+    snapshot "Before the screenRIG boot splash"
+  else
+    snapshot "Before the screenRIG login screen"
+  fi
 
   install -d -m 0755 "$share" "$lib"
-  install -m 0644 "$src/splash/Logo.qml" "$src/splash/CoverLogo.qml" "$src/splash/ScreenrigMark.qml" "$src/splash/shutdown.png" "$share/"
-  install -m 0755 "$src/splash/greeter" "$src/splash/shutdown-icon" "$src/splash/logo-fits" "$src/splash/cover-launcher" "$lib/"
+  install -m 0644 "$src/splash/Logo.qml" "$src/splash/ScreenrigMark.qml" "$src/splash/shutdown.png" "$share/"
+  install -m 0755 "$src/splash/greeter" "$src/splash/shutdown-icon" "$src/splash/logo-fits" "$lib/"
   if ! "$lib/logo-fits"; then
     cover_uninstall
     rm -rf "$share" "$lib"
     echo "Omarchy's splash draws its logo in a way this version does not support; nothing was installed." >&2
     exit 1
   fi
-  install -m 0644 "$src/splash/initcpio-install" "$hook"
-  install -m 0644 "$src/splash/mkinitcpio.conf" "$dropin"
 
-  # One image built first with the system's own configuration, as
-  # limine-mkinitcpio will build them, and looked into, before any boot image
-  # is touched. If the screenRIG logo isn't in it, the hook comes out again.
-  local kver staged log=/tmp/screenrig-splash-build.log
-  kver=$(uname -r)
-  [[ -d /usr/lib/modules/$kver ]] || kver=$(ls -1 /usr/lib/modules | sort -V | tail -n 1)
-  staged=$(mktemp --suffix=.img)
-  if ! /usr/bin/mkinitcpio -k "$kver" -g "$staged" >"$log" 2>&1 || ! carries_mark "$staged"; then
-    rm -f "$staged" "$hook" "$dropin"
+  if [[ $with_boot == yes ]]; then
+    install -m 0644 "$src/splash/CoverLogo.qml" "$share/"
+    install -m 0755 "$src/splash/cover-launcher" "$lib/"
+    install -m 0644 "$src/splash/initcpio-install" "$hook"
+    install -m 0644 "$src/splash/mkinitcpio.conf" "$dropin"
+
+    # One image built first with the system's own configuration, as
+    # limine-mkinitcpio will build them, and looked into, before any boot image
+    # is touched. If the screenRIG logo isn't in it, the hook comes out again.
+    local kver staged log=/tmp/screenrig-splash-build.log
+    kver=$(uname -r)
+    [[ -d /usr/lib/modules/$kver ]] || kver=$(ls -1 /usr/lib/modules | sort -V | tail -n 1)
+    staged=$(mktemp --suffix=.img)
+    if ! /usr/bin/mkinitcpio -k "$kver" -g "$staged" >"$log" 2>&1 || ! carries_mark "$staged"; then
+      rm -f "$staged" "$hook" "$dropin"
+      cover_uninstall
+      rm -rf "$share" "$lib"
+      echo "A test build of the boot image did not carry the screenRIG logo (see $log). Nothing was changed." >&2
+      exit 1
+    fi
+    rm -f "$staged"
+    echo "Test build of the boot image: the screenRIG logo is in it."
+    : >"$boot_choice"
+  else
+    # The boot image back to Omarchy's own, and the startup cover with it.
+    rm -f "$boot_choice"
+    [[ -e $hook || -e $dropin ]] && had_hook=yes
+    rm -f "$hook" "$dropin"
     cover_uninstall
-    rm -rf "$share" "$lib"
-    echo "A test build of the boot image did not carry the screenRIG logo (see $log). Nothing was changed." >&2
-    exit 1
+    rm -f "$share/CoverLogo.qml" "$lib/cover-launcher"
+    rmdir "$lib/bin" 2>/dev/null || true
   fi
-  rm -f "$staged"
-  echo "Test build of the boot image: the screenRIG logo is in it."
+
   for f in "${units[@]}"; do
     install -m 0644 "$src/splash/$f" "/etc/systemd/system/$f"
   done
@@ -137,21 +182,34 @@ splash_install() {
     echo "Login screen: $greetd_conf has no Omarchy greeter command to replace; left as it is."
   fi
 
+  if [[ $with_boot == no ]]; then
+    if [[ $had_hook == yes ]]; then
+      rebuild_initramfs
+      marked=$(images_with_mark)
+      if [[ -n $marked ]]; then
+        printf 'These boot images still carry the screenRIG mark:\n%s\n' "$marked" >&2
+      else
+        echo "Boot images: Omarchy's own again, without the screenRIG mark."
+      fi
+    fi
+    echo "screenRIG login and shutdown screens installed. The boot splash and the startup cover are Omarchy's;"
+    echo "to add them: sudo $0 --with-boot-splash"
+    return 0
+  fi
+
   cover_install
 
   rebuild_initramfs
 
-  # The boot images carry the screenRIG logo: initramfs files, or unified kernel
-  # images with one inside. All of them are looked at, not only those the
-  # rebuild wrote: limine-mkinitcpio leaves an image that came out the same.
-  local image found=0
-  while IFS= read -r -d '' image; do
-    if carries_mark "$image"; then
-      echo "Boot image with the screenRIG mark: $image"
-      found=1
-    fi
-  done < <(find /boot -type f \( -name 'initramfs*' -o -name '*.efi' \) -print0 2>/dev/null)
-  (( found )) || echo "No boot image under /boot carries the screenRIG mark; check HOOKS for omarchy-splash." >&2
+  # The boot images carry the screenRIG logo.
+  marked=$(images_with_mark)
+  if [[ -n $marked ]]; then
+    while IFS= read -r f; do
+      echo "Boot image with the screenRIG mark: $f"
+    done <<<"$marked"
+  else
+    echo "No boot image under /boot carries the screenRIG mark; check HOOKS for omarchy-splash." >&2
+  fi
   echo "screenRIG boot splash, unlock prompt, login and shutdown screens installed."
   escape_hatch
 }
@@ -301,8 +359,27 @@ plymouth_uninstall() {
   echo "screenRIG boot and login themes removed; Omarchy's are active again."
 }
 
+usage() {
+  echo "Usage: sudo $0 [--with-boot-splash | --without-boot-splash | --uninstall]" >&2
+  exit 1
+}
+
+(( $# <= 1 )) || usage
 case "${1:-}" in
-  "") if omarchy_splash; then splash_install; else plymouth_install; fi ;;
+  "")
+    if omarchy_splash; then
+      if [[ -e $boot_choice ]]; then splash_install yes; else splash_install no; fi
+    else
+      plymouth_install
+    fi
+    ;;
+  --with-boot-splash | --without-boot-splash)
+    if ! omarchy_splash; then
+      echo "$1 is for Omarchy 4.6's own boot splash; on this Omarchy, run without it for the Plymouth and SDDM themes." >&2
+      exit 1
+    fi
+    if [[ $1 == --with-boot-splash ]]; then splash_install yes; else splash_install no; fi
+    ;;
   --uninstall) if omarchy_splash; then splash_uninstall; else plymouth_uninstall; fi ;;
-  *) echo "Usage: sudo $0 [--uninstall]" >&2; exit 1 ;;
+  *) usage ;;
 esac
