@@ -23,6 +23,5 @@
     "defaultSection": "left",
     "defaults": {},
     "schema": []
-  },
-  "keepLoaded": true
+  }
 }
