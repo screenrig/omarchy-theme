@@ -1,6 +1,8 @@
 # screenRIG — brand register (screenrig.brand/v1) for Omarchy.
-# Ground, ink, amber and the level colours are the brand tokens; the ANSI
-# hues the brand does not name are derived and measured >= 4.4:1 on ground.
+# Ink, amber and the level colours are the brand tokens. App windows
+# (terminals, editors, homeplane) sit on #19212C, darker than the brand ground
+# #2A3547, which the bar, menus and notifications keep (shell.toml). The ANSI
+# hues the brand does not name are derived and measure >= 5.5:1 on #19212C.
 mode = "dark"
 
 accent = "#F8B334"
@@ -8,10 +10,10 @@ selection = "#485263"
 selection_foreground = "#FFFFFF"
 muted = "#9CA3AF"
 
-background = "#2A3547"
-dark_background = "#202A38"
-darker_background = "#19212C"
-lighter_background = "#3D4B5F"
+background = "#19212C"
+dark_background = "#141A23"
+darker_background = "#0F141B"
+lighter_background = "#2A3547"
 
 foreground = "#D3D8E0"
 dark_foreground = "#9CA3AF"

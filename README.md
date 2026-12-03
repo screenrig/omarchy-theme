@@ -9,7 +9,7 @@ amber, Agave everywhere, and the agent itself living on your desktop.
 
 | Layer | What you get |
 | --- | --- |
-| **Palette** | `colors.toml` and `shell.toml` from `screenrig.brand/v1`: ground `#2A3547`, surface `#3D4B5F`, well `#202A38`, ink `#D3D8E0`, amber `#F8B334`. Lines are the foreground at low alpha, never a grey. Amber marks focus and attention only. The ANSI hues the brand does not name are derived and measured at 4.4:1 or better on the ground. |
+| **Palette** | `colors.toml` and `shell.toml` from `screenrig.brand/v1`: ground `#2A3547`, surface `#3D4B5F`, well `#202A38`, ink `#D3D8E0`, amber `#F8B334`. App windows (terminals, editors, homeplane) sit on `#19212C`, darker than the ground; the bar, menus and notifications keep the ground. Lines are the foreground at low alpha, never a grey. Amber marks focus and attention only. The ANSI hues the brand does not name are derived and measured at 5.5:1 or better on the window background. |
 | **Windows** | Hard, quiet edges: a 2 px amber border on the focused window, surface tone on the rest, 4 px card radius. |
 | **The agent** | `plugins/screenrig.agent`, a shell plugin. The logomark's face, alive, in place of the Omarchy menu button in the bar: it blinks, glances around, gets bored and dozes, falls asleep with the screensaver and smiles when you unlock. Left-click opens the Omarchy menu, right-click a terminal, as before. |
 | **Screensaver** | When Omarchy's screensaver starts, the agent draws its own over it: the agent asleep and breathing above the time, drifting to a new spot every minute, now and then opening its eyes to look around. Omarchy still decides when it starts and ends. |
