@@ -147,6 +147,8 @@ From a terminal: `omarchy-shell screenrig.agent celebrate`, `sleep`, `wake`,
 
 - Boot and login images: `python3 boot/build-assets.py`, previews with
   `boot/render-previews.py`.
+- Shutdown icon (`splash/shutdown.png`): `boot/build-shutdown-icon`. Omarchy
+  draws it at its own size on black, so it is drawn on black too.
 - Sounds: `python3 sounds/generate.py` (needs numpy and matplotlib).
 - The agent's motion is `plugins/screenrig.agent/LogoCharacter.qml`, the same
   spring-driven character the screenRIG Omarchy plugin uses, with hooks for
