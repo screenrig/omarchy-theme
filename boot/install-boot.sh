@@ -104,6 +104,37 @@ images_with_mark() {
   return 0
 }
 
+# Build with the candidate hook, artwork and drop-in before replacing any
+# installed files. mkinitcpio reads the other drop-ins in its usual order.
+test_boot_splash() (
+  local trial f kver log
+  trial=$(mktemp -d /tmp/screenrig-splash.XXXXXXXX)
+  trap 'rm -rf "$trial"' EXIT
+  ln -s /etc/mkinitcpio.conf "$trial/mkinitcpio.conf"
+  mkdir "$trial/mkinitcpio.conf.d"
+  for f in /etc/mkinitcpio.conf.d/*.conf; do
+    [[ -f $f && $f != "$dropin" ]] || continue
+    ln -s "$f" "$trial/mkinitcpio.conf.d/"
+  done
+  install -m 0644 "$src/splash/mkinitcpio.conf" "$trial/mkinitcpio.conf.d/${dropin##*/}"
+  install -m 0644 "$src/splash/Logo.qml" "$src/splash/ScreenrigMark.qml" "$trial/"
+  install -m 0755 "$src/splash/logo-fits" "$trial/"
+  sed "s|$share|$trial|g; s|$lib|$trial|g" "$src/splash/initcpio-install" >"$trial/screenrig-splash"
+  # mkinitcpio uses Bash's path lookup, which prefers an executable hook.
+  chmod 0755 "$trial/screenrig-splash"
+
+  kver=$(uname -r)
+  [[ -d /usr/lib/modules/$kver ]] || kver=$(ls -1 /usr/lib/modules | sort -V | tail -n 1)
+  log=$(mktemp /tmp/screenrig-splash-build.XXXXXXXX)
+  if ! MKINITCPIO_CONF="$trial/mkinitcpio.conf" MKINITCPIO_INSTALL="$trial:/etc/initcpio/install:/usr/lib/initcpio/install" \
+      /usr/bin/mkinitcpio --nopost -k "$kver" -g "$trial/test.img" >"$log" 2>&1 || ! carries_mark "$trial/test.img"; then
+    echo "A test build of the boot image did not carry the screenRIG logo (see $log). Nothing was changed." >&2
+    exit 1
+  fi
+  rm -f "$log"
+  echo "Test build of the boot image: the screenRIG logo is in it."
+)
+
 # $1 is yes for the boot splash and startup cover too, no for the login and
 # shutdown screens alone.
 splash_install() {
@@ -114,7 +145,12 @@ splash_install() {
     [[ -f $src/splash/$f ]] || { echo "Missing $src/splash/$f" >&2; exit 1; }
   done
 
+  if ! bash "$src/splash/logo-fits"; then
+    echo "Omarchy's splash draws its logo in a way this version does not support; nothing was installed." >&2
+    exit 1
+  fi
   if [[ $with_boot == yes ]]; then
+    test_boot_splash
     snapshot "Before the screenRIG boot splash"
   else
     snapshot "Before the screenRIG login screen"
@@ -122,36 +158,16 @@ splash_install() {
 
   install -d -m 0755 "$share" "$lib"
   install -m 0644 "$src/splash/Logo.qml" "$src/splash/ScreenrigMark.qml" "$src/splash/shutdown.png" "$share/"
-  install -m 0755 "$src/splash/greeter" "$src/splash/shutdown-icon" "$src/splash/logo-fits" "$lib/"
-  if ! "$lib/logo-fits"; then
-    cover_uninstall
-    rm -rf "$share" "$lib"
-    echo "Omarchy's splash draws its logo in a way this version does not support; nothing was installed." >&2
-    exit 1
-  fi
+  install -m 0755 "$src/splash/shutdown-icon" "$src/splash/logo-fits" "$lib/"
+  # A previous install may already have pointed greetd at this path.
+  install -m 0755 "$src/splash/greeter" "$lib/greeter.new"
+  mv -fT "$lib/greeter.new" "$lib/greeter"
 
   if [[ $with_boot == yes ]]; then
     install -m 0644 "$src/splash/CoverLogo.qml" "$share/"
     install -m 0755 "$src/splash/cover-launcher" "$lib/"
     install -m 0644 "$src/splash/initcpio-install" "$hook"
     install -m 0644 "$src/splash/mkinitcpio.conf" "$dropin"
-
-    # One image built first with the system's own configuration, as
-    # limine-mkinitcpio will build them, and looked into, before any boot image
-    # is touched. If the screenRIG logo isn't in it, the hook comes out again.
-    local kver staged log=/tmp/screenrig-splash-build.log
-    kver=$(uname -r)
-    [[ -d /usr/lib/modules/$kver ]] || kver=$(ls -1 /usr/lib/modules | sort -V | tail -n 1)
-    staged=$(mktemp --suffix=.img)
-    if ! /usr/bin/mkinitcpio -k "$kver" -g "$staged" >"$log" 2>&1 || ! carries_mark "$staged"; then
-      rm -f "$staged" "$hook" "$dropin"
-      cover_uninstall
-      rm -rf "$share" "$lib"
-      echo "A test build of the boot image did not carry the screenRIG logo (see $log). Nothing was changed." >&2
-      exit 1
-    fi
-    rm -f "$staged"
-    echo "Test build of the boot image: the screenRIG logo is in it."
     : >"$boot_choice"
   else
     # The boot image back to Omarchy's own, and the startup cover with it.
@@ -285,7 +301,7 @@ splash_uninstall() {
   fi
 
   # Omarchy's own shutdown icon again, in the current accent.
-  accent=$(sed -n 's/^accent=#\([0-9a-fA-F]\{6\}\)$/\1/p' /var/lib/omarchy/login/colors 2>/dev/null | head -n 1)
+  accent=$(sed -n 's/^accent=#\([0-9a-fA-F]\{6\}\)$/\1/p' /var/lib/omarchy/login/colors 2>/dev/null | head -n 1) || accent=
   if [[ -n $accent ]] && cmp -s "$share/shutdown.png" /var/lib/omarchy/login/shutdown.png 2>/dev/null; then
     omarchy-theme-set-splash-icon "$accent" /var/lib/omarchy/login/shutdown.png || true
   fi

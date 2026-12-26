@@ -20,24 +20,25 @@ logo=$ui/Logo.qml
 [[ -f $splash && -f $logo ]] || exit 1
 grep -Eq '^[[:space:]]*property[[:space:]]+color[[:space:]]+color[[:space:]]*$' "$logo" || exit 1
 
-# The properties Splash.qml sets in each Logo { } block.
+# Check every binding, including ones on the opening line or after a
+# semicolon. If the block is more than simple bindings, keep the stock logo.
 names=$(awk '
-  !inside && /^[[:space:]]*Logo[[:space:]]*\{/ { inside = 1; depth = 0; blocks++ }
+  { sub(/\/\/.*/, "") }
+  !inside && sub(/^[[:space:]]*Logo[[:space:]]*\{/, "") { inside = 1 }
   inside {
-    line = $0
-    sub(/\/\/.*/, "", line)
-    if (depth == 1 && match(line, /^[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*[[:space:]]*:/)) {
-      name = substr(line, RSTART, RLENGTH)
+    if (sub(/\}[[:space:]]*;?[[:space:]]*$/, "")) inside = 0
+    if (/[{}]/) exit 1
+    count = split($0, bindings, ";")
+    for (i = 1; i <= count; i++) {
+      if (bindings[i] ~ /^[[:space:]]*$/) continue
+      if (!match(bindings[i], /^[[:space:]]*[A-Za-z_][A-Za-z0-9_.]*[[:space:]]*:/)) exit 1
+      name = substr(bindings[i], RSTART, RLENGTH)
       gsub(/[[:space:]:]/, "", name)
       print name
     }
-    opened = gsub(/\{/, "{", line)
-    closed = gsub(/\}/, "}", line)
-    depth += opened - closed
-    if (depth <= 0) inside = 0
   }
-  END { if (blocks == 0) print "NO-LOGO-BLOCK" }
-' "$splash")
+  END { if (inside) exit 1 }
+' "$splash") || exit 1
 
 [[ -n $names ]] || exit 1
 while IFS= read -r name; do
